@@ -143,6 +143,38 @@
       <div id="mensajesEstado"><p class="empty-txt">Calculando...</p></div>
     </div>
 
+    <!-- Cuadre de caja (solo admin) -->
+    <div class="card" id="cardCuadre" style="margin-top:16px;display:none">
+      <h3 class="card-titulo">💰 Cuadre de caja</h3>
+      <p class="capital-nota">Cuenta la plata que hay de verdad en la caja y escríbela aquí. El sistema ajusta su número de caja a lo que contaste y guarda la diferencia.</p>
+      <div class="guia antes">
+        <strong>⚠️ Antes de cuadrar:</strong> registra todas las ventas, compras, gastos y abonos que falten. Lo que quede de diferencia después de eso es plata que entró o salió sin registrarse.
+      </div>
+      <div class="grid-form">
+        <div class="form-group">
+          <label>💵 ¿Cuánta plata hay en caja de verdad?</label>
+          <input type="text" id="cuadreMonto" placeholder="Ej: 1.026.400" inputmode="numeric">
+          <small class="ayuda">Cuenta billetes y monedas y escribe el total.</small>
+        </div>
+        <div class="form-group">
+          <label>📅 Fecha</label>
+          <input type="date" id="cuadreFecha">
+        </div>
+        <div class="form-group full-col">
+          <label>📝 Nota (opcional)</label>
+          <input type="text" id="cuadreNota" placeholder="Ej: Conteo de cierre, faltaban vueltas">
+          <small class="ayuda">Para acordarte por qué hubo diferencia.</small>
+        </div>
+        <div class="full-col" id="cuadrePreview"></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-primary" onclick="guardarCuadre()">💾 Cuadrar caja</button>
+        <small class="ayuda" style="align-self:center">Desde ahora la caja del sistema arranca en lo que contaste.</small>
+      </div>
+      <h4 class="sub-titulo">📜 Cuadres hechos</h4>
+      <div id="listaCuadres"><p class="empty-txt">Aún no has cuadrado la caja.</p></div>
+    </div>
+
     <!-- Partir ganancias (solo admin) -->
     <div class="card" id="cardPartir" style="margin-top:16px;display:none">
       <h3 class="card-titulo">✂️ Partir ganancias</h3>

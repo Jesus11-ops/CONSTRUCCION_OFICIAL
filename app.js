@@ -30,6 +30,7 @@ let cobrosGlobal    = [];
 let deudoresGlobal  = [];
 let notasGlobal     = [];
 let particionesGlobal = [];
+let cuadresGlobal     = []; // conteos reales de la caja; cada uno guarda la diferencia con el sistema
 let capitalNegocio  = null; // null = aún no definido; es la suma de lo aportado por los socios
 let sociosGlobal    = [];   // [{ nombre, monto }]
 let estadoNegocio   = null; // último cálculo de valor/ganancia, usado por "Partir ganancias"
@@ -94,6 +95,7 @@ onAuthStateChanged(auth, async user => {
   document.getElementById("formGastoAdmin")   && (document.getElementById("formGastoAdmin").style.display   = esAdmin ? "block" : "none");
   document.getElementById("btnEditarCapital") && (document.getElementById("btnEditarCapital").style.display = esAdmin ? "inline-block" : "none");
   document.getElementById("cardPartir")       && (document.getElementById("cardPartir").style.display       = esAdmin ? "block" : "none");
+  document.getElementById("cardCuadre")       && (document.getElementById("cardCuadre").style.display       = esAdmin ? "block" : "none");
 
   iniciarFechasFiltro();
   await verificarProductosIniciales();
@@ -120,7 +122,7 @@ function iniciarFechasFiltro() {
   filtroDesde = ini; filtroHasta = fin;
   ["fechaDesde","informeDesde","ventaFiltroDesde"].forEach(id => { const el = document.getElementById(id); if(el) el.value = ini; });
   ["fechaHasta","informeHasta","ventaFiltroHasta"].forEach(id => { const el = document.getElementById(id); if(el) el.value = fin; });
-  ["ingresoFecha","ventaFecha","compraFecha","egresoFecha","gastoFecha","deudaFecha","notaFecha","partirFecha"].forEach(id => { const el = document.getElementById(id); if(el) el.value = hoy(); });
+  ["ingresoFecha","ventaFecha","compraFecha","egresoFecha","gastoFecha","deudaFecha","notaFecha","partirFecha","cuadreFecha"].forEach(id => { const el = document.getElementById(id); if(el) el.value = hoy(); });
 }
 
 window.filtroMesActual = () => { iniciarFechasFiltro(); actualizarResumen(); };
@@ -143,6 +145,7 @@ function iniciarListeners() {
   onSnapshot(query(collection(db, "Deudores"), orderBy("fecha")),        snap => { deudoresGlobal = snap.docs.map(d=>({id:d.id,...d.data()})); renderDeudores(); actualizarResumen(); });
   onSnapshot(query(collection(db, "Notas"),    orderBy("fecha","desc")), snap => { notasGlobal    = snap.docs.map(d=>({id:d.id,...d.data()})); renderNotas(); });
   onSnapshot(query(collection(db, "Particiones"), orderBy("fecha","desc")), snap => { particionesGlobal = snap.docs.map(d=>({id:d.id,...d.data()})); actualizarResumen(); });
+  onSnapshot(query(collection(db, "CuadresCaja"), orderBy("creadoEn","desc")), snap => { cuadresGlobal = snap.docs.map(d=>({id:d.id,...d.data()})); actualizarResumen(); });
   onSnapshot(doc(db, "Config", "capital"), snap => {
     const data = snap.exists() ? snap.data() : {};
     // Capital guardado antes de existir los socios: se toma como un solo socio
@@ -372,7 +375,9 @@ function cajaAcumulada() {
   const partido = particionesGlobal.reduce((s,p) => s + (p.monto||0), 0);
   // Fiados de ventas y plata prestada: es plata que no está en caja sino afuera
   const afuera  = deudoresGlobal.filter(d => !deudaEnMercancia(d)).reduce((s,d) => s + (d.monto||0), 0);
-  return { ventas, compras, gastos, partido, afuera, caja: ventas - compras - gastos - partido - afuera };
+  // Diferencias encontradas al contar la caja de verdad (sobrantes suman, faltantes restan)
+  const ajustes = cuadresGlobal.reduce((s,q) => s + (q.diferencia||0), 0);
+  return { ventas, compras, gastos, partido, afuera, ajustes, caja: ventas - compras - gastos - partido - afuera + ajustes };
 }
 
 // Tipos de deuda: "venta" (fiado registrado en Ventas), "plata" (préstamo de caja),
@@ -414,7 +419,8 @@ function renderMensajesEstado(p) {
       ${filaEstado("🧾 Plata que te deben (fiados y préstamos)", c.afuera, { detalle: "Fiados registrados en Ventas y plata prestada de la caja. Aún no está en caja." })}
       ${filaEstado("💰 Plata en caja", c.caja, { cls: c.caja < 0 ? "neg" : "", detalle:
         `Ventas ${fmt(c.ventas)} − fiados y préstamos sin pagar ${fmt(c.afuera)} − compras pagadas de caja ${fmt(c.compras)} − gastos de caja ${fmt(c.gastos)}` +
-        (c.partido ? ` − ya partido ${fmt(c.partido)}` : "") + "." })}
+        (c.partido ? ` − ya partido ${fmt(c.partido)}` : "") +
+        (c.ajustes ? ` ${c.ajustes >= 0 ? "+" : "−"} ajustes al contar la caja ${fmt(Math.abs(c.ajustes))}` : "") + "." })}
       ${filaEstado("= Lo que vale tu negocio", valor, { cls: "total" })}
       ${filaEstado(gan >= 0 ? "📈 Ganancia sobre tu capital" : "📉 Pérdida sobre tu capital", gan, { cls: gan >= 0 ? "pos" : "neg",
         detalle: `Lo que vale tu negocio (${fmt(valor)}) − tu capital (${fmt(capitalNegocio)}).` })}
@@ -455,8 +461,61 @@ function renderMensajesEstado(p) {
   if (alertas.length) html += `<h4 class="sub-titulo">3️⃣ Ojo con esto</h4>` + alertas.join("");
 
   container.innerHTML = html;
+  ultimaCajaSistema = c.caja;
+  renderCuadre();
   renderPartir();
 }
+
+// ===== CUADRE DE CAJA =====
+let ultimaCajaSistema = 0;
+
+function renderCuadre() {
+  calcularPreviewCuadre();
+  const cont = document.getElementById("listaCuadres"); if(!cont) return;
+  if (!cuadresGlobal.length) { cont.innerHTML = '<p class="empty-txt">Aún no has cuadrado la caja.</p>'; return; }
+  cont.innerHTML = cuadresGlobal.map(q => `
+    <div class="mov-deuda">
+      <span>${q.fecha} · Contaste ${fmt(q.cajaReal)} (sistema decía ${fmt(q.cajaSistema)})${q.nota ? " — " + esc(q.nota) : ""}</span>
+      <span style="display:flex;gap:10px;align-items:center">
+        <strong style="color:${q.diferencia >= 0 ? "var(--verde)" : "var(--rojo)"}">${q.diferencia >= 0 ? "Sobró " : "Faltó "}${fmt(Math.abs(q.diferencia))}</strong>
+        <button class="btn-outline btn-sm" onclick="eliminarCuadre('${q.id}')">🗑️</button>
+      </span>
+    </div>`).join("");
+}
+
+window.calcularPreviewCuadre = function() {
+  const el = document.getElementById("cuadrePreview"); if(!el) return;
+  const v = document.getElementById("cuadreMonto")?.value.trim();
+  if (!v) { el.innerHTML = `<div class="msg-estado info">💡 Ahora el sistema dice que en caja hay <strong>${fmt(ultimaCajaSistema)}</strong>.</div>`; return; }
+  const real = parseMonto(v), dif = real - ultimaCajaSistema;
+  el.innerHTML = dif === 0
+    ? `<div class="msg-estado ok">✅ Cuadra exacto con el sistema (${fmt(ultimaCajaSistema)}). No hay diferencia.</div>`
+    : dif > 0
+      ? `<div class="msg-estado info">💡 El sistema dice ${fmt(ultimaCajaSistema)} y contaste ${fmt(real)}: <strong>sobran ${fmt(dif)}</strong>. Puede ser una venta o un abono que no se registró. Al cuadrar, la caja y la ganancia suben ${fmt(dif)}.</div>`
+      : `<div class="msg-estado mal">⚠️ El sistema dice ${fmt(ultimaCajaSistema)} y contaste ${fmt(real)}: <strong>faltan ${fmt(-dif)}</strong>. Puede ser un gasto, una compra o un préstamo que no se registró. Al cuadrar, la caja y la ganancia bajan ${fmt(-dif)}.</div>`;
+};
+
+window.guardarCuadre = async function() {
+  if (!esAdmin) { alert("⛔ Solo el administrador puede cuadrar la caja."); return; }
+  const v = document.getElementById("cuadreMonto").value.trim();
+  const fecha = document.getElementById("cuadreFecha").value;
+  const nota  = document.getElementById("cuadreNota").value.trim();
+  if (!v)     { alert("⚠️ Escribe cuánta plata contaste en la caja"); return; }
+  if (!fecha) { alert("⚠️ Ingrese la fecha"); return; }
+  const cajaReal = parseMonto(v), cajaSistema = ultimaCajaSistema, diferencia = cajaReal - cajaSistema;
+  if (!confirm(`💰 La caja quedará en ${fmt(cajaReal)}.\nEl sistema decía ${fmt(cajaSistema)}: ${diferencia >= 0 ? "sobran" : "faltan"} ${fmt(Math.abs(diferencia))}.\n\n¿Confirmar?`)) return;
+  try {
+    await addDoc(collection(db, "CuadresCaja"), { fecha, cajaReal, cajaSistema, diferencia, nota, creadoEn: new Date().toISOString() });
+    ["cuadreMonto","cuadreNota"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("cuadreFecha").value = hoy();
+  } catch(e) { alert("❌ Error: " + e.message); }
+};
+
+window.eliminarCuadre = async function(id) {
+  if (!esAdmin || !confirm("⚠️ ¿Eliminar este cuadre? La caja vuelve a como estaba antes de él.")) return;
+  try { await deleteDoc(doc(db, "CuadresCaja", id)); }
+  catch(e) { alert("❌ " + e.message); }
+};
 
 // ===== PARTIR GANANCIAS =====
 function renderPartir() {
@@ -1710,6 +1769,8 @@ window.addEventListener("DOMContentLoaded", () => {
   llevo?.addEventListener("change", calcularLlevo);
   ["deudaMonto","movDeudaMonto","notaApertura","notaCierre","partirMonto"].forEach(id => aplicarFormateo(id, ""));
   document.getElementById("partirMonto")?.addEventListener("input", calcularPreviewParticion);
+  aplicarFormateo("cuadreMonto", "");
+  document.getElementById("cuadreMonto")?.addEventListener("input", calcularPreviewCuadre);
   document.getElementById("notaApertura")?.addEventListener("input", calcularDiferenciaNota);
   document.getElementById("notaCierre")?.addEventListener("input", calcularDiferenciaNota);
   // Formateo precio unitario compra contable
