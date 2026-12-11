@@ -33,6 +33,7 @@
     <button class="nav-btn"        data-section="ventas"     onclick="mostrarSeccion('ventas')">💰 Ventas</button>
     <button class="nav-btn"        data-section="compras"    onclick="mostrarSeccion('compras')">🛒 Compras</button>
     <button class="nav-btn"        data-section="gastos"     onclick="mostrarSeccion('gastos')">💸 Gastos</button>
+    <button class="nav-btn"        data-section="deudas"     onclick="mostrarSeccion('deudas')">📒 Deudas y Notas</button>
     <button class="nav-btn"        data-section="informes"   onclick="mostrarSeccion('informes')">📈 Informes</button>
   </div>
 </nav>
@@ -96,11 +97,25 @@
         <div class="capital-sub" id="capitalSub">Calculado sobre inventario actual</div>
       </div>
       <div class="card">
-        <h3 class="card-titulo">⚠️ Productos con Stock Bajo</h3>
-        <div id="stockBajo">
-          <p class="empty-txt">Cargando...</p>
+        <h3 class="card-titulo">🏦 Capital del Negocio</h3>
+        <p class="capital-nota">Cuánto dinero tienes metido en el negocio. Contra este valor se mide si vas ganando o perdiendo.</p>
+        <div class="capital-valor" id="capitalNegocio">$0</div>
+        <div class="capital-sub" id="capitalNegocioSub">Sin definir</div>
+        <div id="capitalEditor" style="display:none;margin-top:12px">
+          <input type="text" id="capitalInput" placeholder="Ej: 20.000.000" inputmode="numeric">
+          <div class="form-actions" style="margin-top:10px;padding-top:10px">
+            <button class="btn-primary btn-sm" onclick="guardarCapital()">💾 Guardar</button>
+            <button class="btn-outline btn-sm" onclick="toggleEditorCapital(false)">Cancelar</button>
+          </div>
         </div>
+        <button class="btn-outline btn-sm" id="btnEditarCapital" style="margin-top:12px;display:none" onclick="toggleEditorCapital(true)">✏️ Editar capital</button>
       </div>
+    </div>
+
+    <!-- ¿Cómo voy? -->
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">🧭 ¿Cómo voy?</h3>
+      <div id="mensajesEstado"><p class="empty-txt">Calculando...</p></div>
     </div>
 
     <!-- Caja vs Capital -->
@@ -484,6 +499,84 @@
 
   </section>
 
+  <!-- ========== SECCIÓN: DEUDAS Y NOTAS ========== -->
+  <section id="sec-deudas" class="seccion" style="display:none">
+
+    <!-- Nuevo deudor -->
+    <div class="card form-card">
+      <h2 class="form-titulo">🧾 Anotar a alguien que debe</h2>
+      <div class="grid-form">
+        <div class="form-group">
+          <label>👤 Nombre</label>
+          <input type="text" id="deudaNombre" placeholder="Ej: Don Pedro">
+        </div>
+        <div class="form-group">
+          <label>📅 Fecha desde que debe</label>
+          <input type="date" id="deudaFecha">
+        </div>
+        <div class="form-group">
+          <label>💵 Valor que debe</label>
+          <input type="text" id="deudaMonto" placeholder="Ej: 150.000" inputmode="numeric">
+        </div>
+        <div class="form-group">
+          <label>📝 Detalle (opcional)</label>
+          <input type="text" id="deudaNota" placeholder="Ej: 3 bultos de cemento">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-naranja" onclick="guardarDeudor()">💾 Anotar deuda</button>
+      </div>
+    </div>
+
+    <div class="lista-header">
+      <h2>📋 Historial de los que deben</h2>
+      <span class="deuda-total" id="deudaTotal">Total: $0</span>
+    </div>
+    <div id="listaDeudores" class="registros-lista">
+      <p class="empty-txt">Cargando...</p>
+    </div>
+
+    <!-- Block de notas -->
+    <div class="card form-card" style="margin-top:28px">
+      <h2 class="form-titulo">📓 Block de notas del día</h2>
+      <div class="grid-form">
+        <div class="form-group">
+          <label>📅 Fecha</label>
+          <input type="date" id="notaFecha">
+        </div>
+        <div class="form-group">
+          <label>🌅 Dinero con que amanece</label>
+          <input type="text" id="notaApertura" placeholder="Ej: 200.000" inputmode="numeric">
+        </div>
+        <div class="form-group">
+          <label>🌙 Dinero con que termina el día</label>
+          <input type="text" id="notaCierre" placeholder="Ej: 850.000" inputmode="numeric">
+        </div>
+        <div class="form-group">
+          <label>📊 Diferencia del día</label>
+          <div class="total-preview" id="notaDiferencia">$0</div>
+        </div>
+        <div class="form-group full-col">
+          <label>✍️ Apuntes</label>
+          <textarea id="notaTexto" rows="4" placeholder="Ej: Juan cogió $50.000 de la caja para el flete. Mañana llega el cemento..."></textarea>
+        </div>
+      </div>
+      <input type="hidden" id="notaEditId">
+      <div class="form-actions">
+        <button class="btn-primary" id="btnGuardarNota" onclick="guardarNota()">💾 Guardar nota</button>
+        <button class="btn-outline" id="btnCancelarNota" style="display:none" onclick="limpiarFormNota()">Cancelar edición</button>
+      </div>
+    </div>
+
+    <div class="lista-header">
+      <h2>🗒️ Notas guardadas</h2>
+    </div>
+    <div id="listaNotas" class="registros-lista">
+      <p class="empty-txt">Cargando...</p>
+    </div>
+
+  </section>
+
   <!-- ========== SECCIÓN: INFORMES ========== -->
   <section id="sec-informes" class="seccion" style="display:none">
 
@@ -577,6 +670,28 @@
     <div class="modal-actions">
       <button class="btn-verde" onclick="guardarEdicionVenta()">💾 Guardar</button>
       <button class="btn-outline" onclick="cerrarModal('modalEditarVenta')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL MOVIMIENTO DE DEUDA (aumentar / abonar) -->
+<div id="modalMovDeuda" class="modal-overlay" style="display:none">
+  <div class="modal-box">
+    <h3 id="movDeudaTitulo">Movimiento</h3>
+    <input type="hidden" id="movDeudaId">
+    <input type="hidden" id="movDeudaTipo">
+    <p class="stock-info" id="movDeudaInfo"></p>
+    <div class="form-group">
+      <label>💵 Valor</label>
+      <input type="text" id="movDeudaMonto" placeholder="Ej: 50.000" inputmode="numeric">
+    </div>
+    <div class="form-group">
+      <label>📝 Detalle (opcional)</label>
+      <input type="text" id="movDeudaNota" placeholder="Ej: llevó 2 varillas más">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="guardarMovDeuda()">💾 Guardar</button>
+      <button class="btn-outline" onclick="cerrarModal('modalMovDeuda')">Cancelar</button>
     </div>
   </div>
 </div>

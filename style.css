@@ -196,6 +196,21 @@ button { cursor: pointer; font-weight: 700; border: none; border-radius: 8px; pa
 .reg-head.compra-h { background: linear-gradient(135deg, var(--azul), var(--azul-cl)); }
 .reg-head.gasto-h  { background: linear-gradient(135deg, var(--rojo), var(--rojo-cl)); }
 .reg-head.cobro-h  { background: linear-gradient(135deg, var(--naranja), var(--naranja-cl)); }
+.reg-head.nota-h   { background: linear-gradient(135deg, var(--gris-osc), var(--gris-med)); }
+
+/* ===== DEUDAS Y NOTAS ===== */
+.deuda-total { background: #fff5ec; color: var(--naranja); border: 1px solid #fed7aa; padding: 6px 14px; border-radius: 20px; font-weight: 800; font-size: 0.9rem; }
+.mov-deuda { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; border-bottom: 1px solid #f1f5f9; font-size: 0.84rem; }
+.mov-deuda:last-child { border-bottom: none; }
+.mov-deuda.abono strong { color: var(--verde); }
+.mov-deuda.aumento strong, .mov-deuda.inicial strong { color: var(--rojo); }
+.nota-texto { font-size: 0.9rem; margin-top: 4px; white-space: pre-wrap; line-height: 1.5; }
+textarea { resize: vertical; font-family: inherit; }
+.msg-estado { padding: 10px 14px; border-radius: 8px; margin-bottom: 8px; font-size: 0.88rem; line-height: 1.45; border-left: 4px solid; }
+.msg-estado:last-child { margin-bottom: 0; }
+.msg-estado.ok   { background: #eafaf1; border-color: var(--verde); color: #1e6b3f; }
+.msg-estado.mal  { background: #fdecea; border-color: var(--rojo); color: #922b21; }
+.msg-estado.info { background: #eaf0fb; border-color: var(--azul); color: #1a5276; }
 .reg-head-left h4  { font-size: 0.97rem; font-weight: 800; }
 .reg-head-left p   { font-size: 0.75rem; opacity: 0.85; margin-top: 2px; }
 .reg-monto { font-size: 1.05rem; font-weight: 900; background: rgba(255,255,255,0.2); padding: 6px 12px; border-radius: 6px; white-space: nowrap; }

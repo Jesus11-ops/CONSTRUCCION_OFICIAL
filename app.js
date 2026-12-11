@@ -1,7 +1,7 @@
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
   getFirestore, collection, addDoc, onSnapshot, query, orderBy,
-  deleteDoc, doc, updateDoc, getDoc, where, getDocs
+  deleteDoc, doc, updateDoc, getDoc, where, getDocs, setDoc
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
@@ -27,6 +27,9 @@ let ventasGlobal    = [];
 let comprasGlobal   = [];
 let gastosGlobal    = [];
 let cobrosGlobal    = [];
+let deudoresGlobal  = [];
+let notasGlobal     = [];
+let capitalNegocio  = null; // null = aún no definido
 let filtroDesde = null;
 let filtroHasta = null;
 
@@ -54,6 +57,15 @@ function hoy() {
   // Colombia es UTC-5, así que entre las 7pm y medianoche, toISOString() ya mostraba el día siguiente.
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
 }
+function diasDesde(f) {
+  if (!f) return 0;
+  const [a1,m1,d1] = f.split("-").map(Number);
+  const [a2,m2,d2] = hoy().split("-").map(Number);
+  return Math.max(0, Math.round((Date.UTC(a2,m2-1,d2) - Date.UTC(a1,m1-1,d1)) / 86400000));
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
 function getDia(f) {
   const dias = ["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
   const [a,m,d] = f.split("-");
@@ -74,6 +86,7 @@ onAuthStateChanged(auth, async user => {
   document.getElementById("btnNuevoProducto") && (document.getElementById("btnNuevoProducto").style.display = esAdmin ? "inline-block" : "none");
   document.getElementById("formCompraAdmin")  && (document.getElementById("formCompraAdmin").style.display  = esAdmin ? "block" : "none");
   document.getElementById("formGastoAdmin")   && (document.getElementById("formGastoAdmin").style.display   = esAdmin ? "block" : "none");
+  document.getElementById("btnEditarCapital") && (document.getElementById("btnEditarCapital").style.display = esAdmin ? "inline-block" : "none");
 
   iniciarFechasFiltro();
   await verificarProductosIniciales();
@@ -100,7 +113,7 @@ function iniciarFechasFiltro() {
   filtroDesde = ini; filtroHasta = fin;
   ["fechaDesde","informeDesde","ventaFiltroDesde"].forEach(id => { const el = document.getElementById(id); if(el) el.value = ini; });
   ["fechaHasta","informeHasta","ventaFiltroHasta"].forEach(id => { const el = document.getElementById(id); if(el) el.value = fin; });
-  ["ingresoFecha","ventaFecha","compraFecha","egresoFecha","gastoFecha"].forEach(id => { const el = document.getElementById(id); if(el) el.value = hoy(); });
+  ["ingresoFecha","ventaFecha","compraFecha","egresoFecha","gastoFecha","deudaFecha","notaFecha"].forEach(id => { const el = document.getElementById(id); if(el) el.value = hoy(); });
 }
 
 window.filtroMesActual = () => { iniciarFechasFiltro(); actualizarResumen(); };
@@ -120,6 +133,12 @@ function iniciarListeners() {
   onSnapshot(query(collection(db, "Compras"),  orderBy("fecha","desc")), snap => { comprasGlobal  = snap.docs.map(d=>({id:d.id,...d.data()})); renderCompras(); actualizarResumen(); });
   onSnapshot(query(collection(db, "Gastos"),   orderBy("fecha","desc")), snap => { gastosGlobal   = snap.docs.map(d=>({id:d.id,...d.data()})); renderGastos(); actualizarResumen(); });
   onSnapshot(query(collection(db, "CuentasCobrar"), orderBy("fecha","desc")), snap => { cobrosGlobal = snap.docs.map(d=>({id:d.id,...d.data()})); actualizarResumen(); });
+  onSnapshot(query(collection(db, "Deudores"), orderBy("fecha")),        snap => { deudoresGlobal = snap.docs.map(d=>({id:d.id,...d.data()})); renderDeudores(); actualizarResumen(); });
+  onSnapshot(query(collection(db, "Notas"),    orderBy("fecha","desc")), snap => { notasGlobal    = snap.docs.map(d=>({id:d.id,...d.data()})); renderNotas(); actualizarResumen(); });
+  onSnapshot(doc(db, "Config", "capital"), snap => {
+    capitalNegocio = snap.exists() ? (snap.data().monto ?? null) : null;
+    actualizarResumen();
+  });
 }
 
 // ===== RESUMEN =====
@@ -248,19 +267,275 @@ function actualizarResumen() {
     }
   }
 
-  renderStockBajo();
+  renderCapitalNegocio();
+  renderMensajesEstado({ ganancia, capitalStock: capital });
   renderTopProductos(ventasPer);
 }
 
-function renderStockBajo() {
-  const container = document.getElementById("stockBajo"); if(!container) return;
-  const bajos = productosGlobal.filter(p => (p.stock||0) <= (p.stockMin||0));
-  if (!bajos.length) { container.innerHTML = '<p style="color:#27ae60;font-size:0.88rem">✅ Todos los productos tienen stock suficiente.</p>'; return; }
-  container.innerHTML = bajos.map(p => `
-    <div class="stock-bajo-item">
-      <span style="font-weight:600">${p.nombre}</span>
-      <span class="badge-bajo">Stock: ${p.stock||0} ${p.unidad}</span>
-    </div>`).join("");
+// ===== CAPITAL DEL NEGOCIO =====
+function renderCapitalNegocio() {
+  if (capitalNegocio === null) {
+    setText("capitalNegocio", "Sin definir");
+    setText("capitalNegocioSub", esAdmin ? "Toca “Editar capital” para ponerlo" : "El administrador aún no lo ha definido");
+  } else {
+    setText("capitalNegocio", fmt(capitalNegocio));
+    setText("capitalNegocioSub", "Capital declarado del negocio");
+  }
+}
+
+window.toggleEditorCapital = function(abrir) {
+  const ed  = document.getElementById("capitalEditor");
+  const btn = document.getElementById("btnEditarCapital");
+  if (ed)  ed.style.display  = abrir ? "block" : "none";
+  if (btn) btn.style.display = abrir ? "none" : "inline-block";
+  const inp = document.getElementById("capitalInput");
+  if (inp && abrir) { inp.value = capitalNegocio ? capitalNegocio.toLocaleString("es-CO") : ""; inp.focus(); }
+};
+
+window.guardarCapital = async function() {
+  if (!esAdmin) { alert("⛔ Solo el administrador puede cambiar el capital."); return; }
+  const monto = parseMonto(document.getElementById("capitalInput").value);
+  if (monto <= 0) { alert("⚠️ Ingrese el valor del capital"); return; }
+  try {
+    await setDoc(doc(db, "Config", "capital"), { monto, actualizadoEn: new Date().toISOString() });
+    toggleEditorCapital(false);
+  } catch(e) { alert("❌ Error: " + e.message); }
+};
+
+// ===== MENSAJES: ¿CÓMO VOY? =====
+function renderMensajesEstado({ ganancia, capitalStock }) {
+  const container = document.getElementById("mensajesEstado"); if(!container) return;
+  const msgs = []; // { tipo: "ok" | "mal" | "info", texto }
+
+  const totalDeudas = deudoresGlobal.reduce((s,d) => s + (d.monto||0), 0);
+  const ultimoCierre = notasGlobal.find(n => n.cierre !== null && n.cierre !== undefined);
+
+  // 1. Valor actual del negocio vs. capital
+  if (capitalNegocio === null) {
+    msgs.push({ tipo: "info", texto: "Define tu capital (arriba) para saber si estás ganando o perdiendo frente a lo que invertiste." });
+  } else {
+    const efectivo = ultimoCierre ? ultimoCierre.cierre : 0;
+    const valorActual = capitalStock + totalDeudas + efectivo;
+    const diff = valorActual - capitalNegocio;
+    const pct  = capitalNegocio > 0 ? (diff / capitalNegocio * 100).toFixed(1) : "0";
+    const detalle = `Inventario ${fmt(capitalStock)} + te deben ${fmt(totalDeudas)}` +
+      (ultimoCierre ? ` + efectivo ${fmt(efectivo)} (cierre del ${ultimoCierre.fecha})` : "");
+    if (diff >= 0) msgs.push({ tipo: "ok",  texto: `Vas GANANDO: tu negocio vale ${fmt(valorActual)}, ${fmt(diff)} más que tu capital (+${pct}%). ${detalle}.` });
+    else           msgs.push({ tipo: "mal", texto: `Vas PERDIENDO: tu negocio vale ${fmt(valorActual)}, ${fmt(Math.abs(diff))} menos que tu capital (${pct}%). ${detalle}.` });
+    if (!ultimoCierre) msgs.push({ tipo: "info", texto: "No has anotado con cuánto dinero terminas el día. Anótalo en el Block de notas para que la cuenta incluya el efectivo." });
+  }
+
+  // 2. Ganancia del período
+  if (ganancia > 0)      msgs.push({ tipo: "ok",  texto: `En el período seleccionado llevas ${fmt(ganancia)} de ganancia neta. ¡Bien!` });
+  else if (ganancia < 0) msgs.push({ tipo: "mal", texto: `En el período seleccionado vas en ${fmt(ganancia)}. Revisa gastos y compras.` });
+
+  // 3. Último día con apertura y cierre
+  const ultimoDia = notasGlobal.find(n => n.apertura != null && n.cierre != null);
+  if (ultimoDia) {
+    const d = ultimoDia.cierre - ultimoDia.apertura;
+    if (d >= 0) msgs.push({ tipo: "ok",  texto: `El ${ultimoDia.fecha} amaneciste con ${fmt(ultimoDia.apertura)} y terminaste con ${fmt(ultimoDia.cierre)}: entró ${fmt(d)}.` });
+    else        msgs.push({ tipo: "mal", texto: `El ${ultimoDia.fecha} amaneciste con ${fmt(ultimoDia.apertura)} y terminaste con ${fmt(ultimoDia.cierre)}: salieron ${fmt(Math.abs(d))} más de lo que entró.` });
+  }
+
+  // 4. Deudas
+  if (totalDeudas > 0) {
+    const viejos = deudoresGlobal.filter(d => diasDesde(d.fecha) > 30);
+    msgs.push({ tipo: "info", texto: `Te deben ${fmt(totalDeudas)} entre ${deudoresGlobal.length} persona(s).` });
+    if (viejos.length) msgs.push({ tipo: "mal", texto: `${viejos.length} persona(s) llevan más de 30 días debiendo: ${viejos.map(d => esc(d.nombre)).join(", ")}. Toca cobrar.` });
+    if (capitalNegocio && totalDeudas > capitalNegocio * 0.25)
+      msgs.push({ tipo: "mal", texto: `Lo que te deben es más del 25% de tu capital. Estás fiando mucho.` });
+  }
+
+  const icon = { ok: "✅", mal: "⚠️", info: "💡" };
+  container.innerHTML = msgs.map(m => `<div class="msg-estado ${m.tipo}">${icon[m.tipo]} ${m.texto}</div>`).join("");
+}
+
+// ===== DEUDORES =====
+window.guardarDeudor = async function() {
+  const nombre = document.getElementById("deudaNombre").value.trim();
+  const fecha  = document.getElementById("deudaFecha").value;
+  const monto  = parseMonto(document.getElementById("deudaMonto").value);
+  const nota   = document.getElementById("deudaNota").value.trim();
+  if (!nombre)   { alert("⚠️ Ingrese el nombre"); return; }
+  if (!fecha)    { alert("⚠️ Ingrese la fecha"); return; }
+  if (monto <= 0){ alert("⚠️ Ingrese el valor que debe"); return; }
+  try {
+    await addDoc(collection(db, "Deudores"), {
+      nombre, fecha, monto, montoInicial: monto,
+      movimientos: [{ fecha: hoy(), tipo: "inicial", monto, nota }],
+      creadoEn: new Date().toISOString()
+    });
+    ["deudaNombre","deudaMonto","deudaNota"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("deudaFecha").value = hoy();
+  } catch(e) { alert("❌ Error: " + e.message); }
+};
+
+function renderDeudores() {
+  const container = document.getElementById("listaDeudores"); if(!container) return;
+  const total = deudoresGlobal.reduce((s,d) => s + (d.monto||0), 0);
+  setText("deudaTotal", "Total que te deben: " + fmt(total));
+  if (!deudoresGlobal.length) { container.innerHTML = '<p class="empty-txt">🎉 Nadie te debe nada.</p>'; return; }
+
+  container.innerHTML = deudoresGlobal.map(d => {
+    const dias = diasDesde(d.fecha);
+    const nivel = dias > 30 ? "gasto-h" : "cobro-h";
+    const diasTxt = dias === 0 ? "desde hoy" : dias === 1 ? "1 día debiendo" : `${dias} días debiendo`;
+    const lblTipo = { inicial: "📌 Deuda inicial", aumento: "➕ Aumentó", abono: "➖ Abonó" };
+    const movs = (d.movimientos || []).slice().reverse().map(m => `
+      <div class="mov-deuda ${m.tipo}">
+        <span>${m.fecha} · ${lblTipo[m.tipo] || m.tipo}${m.nota ? " — " + esc(m.nota) : ""}</span>
+        <strong>${m.tipo === "abono" ? "−" : "+"}${fmt(m.monto)}</strong>
+      </div>`).join("");
+    return `
+    <div class="reg-card">
+      <div class="reg-head ${nivel}">
+        <div class="reg-head-left">
+          <h4>👤 ${esc(d.nombre)}</h4>
+          <p>Debe desde el ${d.fecha} · <strong>${diasTxt}</strong>${dias > 30 ? " ⚠️" : ""}</p>
+        </div>
+        <div class="reg-monto">${fmt(d.monto)}</div>
+      </div>
+      <div class="reg-body" style="flex-direction:column">${movs}</div>
+      <div class="reg-actions">
+        <button class="btn-naranja btn-sm" onclick="abrirMovDeuda('${d.id}','aumento')">➕ Aumentar deuda</button>
+        <button class="btn-primary btn-sm" onclick="abrirMovDeuda('${d.id}','abono')">➖ Abonó</button>
+        <button class="btn-verde btn-sm" onclick="marcarDeudaPagada('${d.id}')">✅ Pagó todo</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+window.abrirMovDeuda = function(id, tipo) {
+  const d = deudoresGlobal.find(x => x.id === id); if(!d) return;
+  document.getElementById("movDeudaId").value   = id;
+  document.getElementById("movDeudaTipo").value = tipo;
+  document.getElementById("movDeudaMonto").value = "";
+  document.getElementById("movDeudaNota").value  = "";
+  setText("movDeudaTitulo", tipo === "aumento" ? `➕ Aumentar deuda de ${d.nombre}` : `➖ Abono de ${d.nombre}`);
+  setText("movDeudaInfo", `Debe actualmente: ${fmt(d.monto)}`);
+  document.getElementById("modalMovDeuda").style.display = "flex";
+};
+
+window.guardarMovDeuda = async function() {
+  const id    = document.getElementById("movDeudaId").value;
+  const tipo  = document.getElementById("movDeudaTipo").value;
+  const monto = parseMonto(document.getElementById("movDeudaMonto").value);
+  const nota  = document.getElementById("movDeudaNota").value.trim();
+  const d = deudoresGlobal.find(x => x.id === id); if(!d) return;
+  if (monto <= 0) { alert("⚠️ Ingrese el valor"); return; }
+
+  if (tipo === "abono" && monto >= (d.monto||0)) {
+    if (confirm(`Con este abono ${d.nombre} queda a paz y salvo. ¿Marcar como pagado y quitarlo de la lista?`)) {
+      await deleteDoc(doc(db, "Deudores", id));
+      cerrarModal("modalMovDeuda");
+    }
+    return;
+  }
+
+  const nuevoMonto = tipo === "aumento" ? (d.monto||0) + monto : (d.monto||0) - monto;
+  try {
+    await updateDoc(doc(db, "Deudores", id), {
+      monto: nuevoMonto,
+      movimientos: [...(d.movimientos || []), { fecha: hoy(), tipo, monto, nota }]
+    });
+    cerrarModal("modalMovDeuda");
+  } catch(e) { alert("❌ " + e.message); }
+};
+
+window.marcarDeudaPagada = async function(id) {
+  const d = deudoresGlobal.find(x => x.id === id); if(!d) return;
+  if (!confirm(`✅ ¿${d.nombre} pagó los ${fmt(d.monto)}? Se quitará de la lista.`)) return;
+  try { await deleteDoc(doc(db, "Deudores", id)); }
+  catch(e) { alert("❌ " + e.message); }
+};
+
+// ===== BLOCK DE NOTAS =====
+function montoOpcional(id) {
+  const v = document.getElementById(id)?.value.trim();
+  return v ? parseMonto(v) : null;
+}
+
+window.calcularDiferenciaNota = function() {
+  const a = montoOpcional("notaApertura"), c = montoOpcional("notaCierre");
+  const el = document.getElementById("notaDiferencia"); if(!el) return;
+  if (a === null || c === null) { el.textContent = "—"; el.style.color = ""; return; }
+  const d = c - a;
+  el.textContent = (d >= 0 ? "+" : "−") + fmt(Math.abs(d));
+  el.style.color = d >= 0 ? "var(--verde)" : "var(--rojo)";
+};
+
+window.guardarNota = async function() {
+  const editId   = document.getElementById("notaEditId").value;
+  const fecha    = document.getElementById("notaFecha").value;
+  const apertura = montoOpcional("notaApertura");
+  const cierre   = montoOpcional("notaCierre");
+  const texto    = document.getElementById("notaTexto").value.trim();
+  if (!fecha) { alert("⚠️ Ingrese la fecha"); return; }
+  if (apertura === null && cierre === null && !texto) { alert("⚠️ Escribe algo en la nota"); return; }
+  const data = { fecha, diaSemana: getDia(fecha), apertura, cierre, texto };
+  try {
+    if (editId) await updateDoc(doc(db, "Notas", editId), data);
+    else        await addDoc(collection(db, "Notas"), { ...data, creadoEn: new Date().toISOString() });
+    limpiarFormNota();
+  } catch(e) { alert("❌ Error: " + e.message); }
+};
+
+window.limpiarFormNota = function() {
+  ["notaEditId","notaApertura","notaCierre","notaTexto"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("notaFecha").value = hoy();
+  document.getElementById("btnGuardarNota").textContent = "💾 Guardar nota";
+  document.getElementById("btnCancelarNota").style.display = "none";
+  calcularDiferenciaNota();
+};
+
+window.editarNota = function(id) {
+  const n = notasGlobal.find(x => x.id === id); if(!n) return;
+  document.getElementById("notaEditId").value   = id;
+  document.getElementById("notaFecha").value    = n.fecha;
+  document.getElementById("notaApertura").value = n.apertura != null ? n.apertura.toLocaleString("es-CO") : "";
+  document.getElementById("notaCierre").value   = n.cierre   != null ? n.cierre.toLocaleString("es-CO")   : "";
+  document.getElementById("notaTexto").value    = n.texto || "";
+  document.getElementById("btnGuardarNota").textContent = "💾 Actualizar nota";
+  document.getElementById("btnCancelarNota").style.display = "inline-block";
+  calcularDiferenciaNota();
+  document.getElementById("notaFecha").scrollIntoView({ behavior: "smooth", block: "center" });
+};
+
+window.eliminarNota = async function(id) {
+  if (!confirm("⚠️ ¿Eliminar esta nota?")) return;
+  try { await deleteDoc(doc(db, "Notas", id)); }
+  catch(e) { alert("❌ " + e.message); }
+};
+
+function renderNotas() {
+  const container = document.getElementById("listaNotas"); if(!container) return;
+  if (!notasGlobal.length) { container.innerHTML = '<p class="empty-txt">Aún no hay notas.</p>'; return; }
+  const data = [...notasGlobal].sort((a,b) => {
+    if (b.fecha !== a.fecha) return b.fecha.localeCompare(a.fecha);
+    return (b.creadoEn||"").localeCompare(a.creadoEn||"");
+  });
+  container.innerHTML = data.map(n => {
+    const tieneDia = n.apertura != null && n.cierre != null;
+    const dif = tieneDia ? n.cierre - n.apertura : 0;
+    return `
+    <div class="reg-card">
+      <div class="reg-head nota-h">
+        <div class="reg-head-left">
+          <h4>📓 ${n.diaSemana||""}, ${n.fecha}</h4>
+        </div>
+        ${tieneDia ? `<div class="reg-monto">${dif >= 0 ? "▲ +" : "▼ −"}${fmt(Math.abs(dif))}</div>` : ""}
+      </div>
+      <div class="reg-body">
+        ${n.apertura != null ? `<div class="reg-dato"><div class="reg-dato-lbl">🌅 Amaneció con</div><div class="reg-dato-val">${fmt(n.apertura)}</div></div>` : ""}
+        ${n.cierre   != null ? `<div class="reg-dato"><div class="reg-dato-lbl">🌙 Terminó con</div><div class="reg-dato-val">${fmt(n.cierre)}</div></div>` : ""}
+        ${n.texto ? `<div class="reg-dato full-col" style="flex-basis:100%"><div class="reg-dato-lbl">Apuntes</div><div class="nota-texto">${esc(n.texto)}</div></div>` : ""}
+      </div>
+      <div class="reg-actions">
+        <button class="btn-outline btn-sm" onclick="editarNota('${n.id}')">✏️ Editar</button>
+        <button class="btn-rojo btn-sm" onclick="eliminarNota('${n.id}')">🗑️ Eliminar</button>
+      </div>
+    </div>`;
+  }).join("");
 }
 
 function renderTopProductos(ventasPer) {
@@ -1056,6 +1331,9 @@ function setText(id,val) { const e=document.getElementById(id); if(e) e.textCont
 window.addEventListener("DOMContentLoaded", () => {
   aplicarFormateo("ventaPrecio", "ventaPrecioValue");
   aplicarFormateo("gastoMonto",  "gastoMontoValue");
+  ["capitalInput","deudaMonto","movDeudaMonto","notaApertura","notaCierre"].forEach(id => aplicarFormateo(id, ""));
+  document.getElementById("notaApertura")?.addEventListener("input", calcularDiferenciaNota);
+  document.getElementById("notaCierre")?.addEventListener("input", calcularDiferenciaNota);
   // Formateo precio unitario compra contable
   const cuInp = document.getElementById("compraCostoUnitarioInput");
   if (cuInp) {
