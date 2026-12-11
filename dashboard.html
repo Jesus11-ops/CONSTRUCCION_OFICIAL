@@ -292,6 +292,14 @@
           <label>👤 Cliente (opcional)</label>
           <input type="text" id="ventaCliente" placeholder="Nombre del cliente">
         </div>
+        <div class="form-group full-col">
+          <label>💳 Forma de pago</label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
+            <label class="fuente-opt"><input type="radio" name="ventaPago" value="contado" checked> 💵 De contado (pagó ya)</label>
+            <label class="fuente-opt"><input type="radio" name="ventaPago" value="fiado"> 🧾 Fiado (queda debiendo)</label>
+          </div>
+          <small class="stock-info">Si es fiado, se anota sola la deuda del cliente en “Deudas y Notas” y no se cuenta como plata en caja hasta que pague.</small>
+        </div>
         <div class="form-group">
           <label>📦 Producto</label>
           <select id="ventaProducto" onchange="cargarDatosProductoVenta()">
@@ -554,6 +562,14 @@
         <div class="form-group">
           <label>📝 Detalle (opcional)</label>
           <input type="text" id="deudaNota" placeholder="Ej: 3 bultos de cemento">
+        </div>
+        <div class="form-group full-col">
+          <label>❓ ¿Qué se llevó?</label>
+          <select id="deudaTipo">
+            <option value="plata">💵 Plata prestada (salió de la caja)</option>
+            <option value="material">📦 Material, sin registrarlo en Ventas (sigue contado en la mercancía)</option>
+          </select>
+          <small class="stock-info">💡 Para fiar material lo mejor es registrarlo en <strong>Ventas → Fiado</strong>: así se descuenta del inventario y la deuda se anota sola.</small>
         </div>
       </div>
       <div class="form-actions">

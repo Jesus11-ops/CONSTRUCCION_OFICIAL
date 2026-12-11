@@ -370,8 +370,16 @@ function cajaAcumulada() {
   const compras = comprasGlobal.reduce((s,c) => s + compraDeCaja(c), 0);
   const gastos  = gastosGlobal.reduce((s,g) => s + gastoDeCaja(g), 0);
   const partido = particionesGlobal.reduce((s,p) => s + (p.monto||0), 0);
-  return { ventas, compras, gastos, partido, caja: ventas - compras - gastos - partido };
+  // Fiados de ventas y plata prestada: es plata que no está en caja sino afuera
+  const afuera  = deudoresGlobal.filter(d => !deudaEnMercancia(d)).reduce((s,d) => s + (d.monto||0), 0);
+  return { ventas, compras, gastos, partido, afuera, caja: ventas - compras - gastos - partido - afuera };
 }
+
+// Tipos de deuda: "venta" (fiado registrado en Ventas), "plata" (préstamo de caja),
+// "material" (fiado sin registrar venta: el material sigue contado en el inventario).
+// Las deudas anteriores a esta separación no tienen tipo y se tratan como "material".
+function tipoDeuda(d) { return d.tipo || "material"; }
+function deudaEnMercancia(d) { return tipoDeuda(d) === "material"; }
 
 function filaEstado(lbl, valor, { cls = "", detalle = "" } = {}) {
   return `<div class="estado-fila ${cls}">
@@ -383,6 +391,7 @@ function filaEstado(lbl, valor, { cls = "", detalle = "" } = {}) {
 function renderMensajesEstado(p) {
   const container = document.getElementById("mensajesEstado"); if(!container) return;
   const totalDeudas = deudoresGlobal.reduce((s,d) => s + (d.monto||0), 0);
+  const deudasEnMercancia = deudoresGlobal.filter(deudaEnMercancia).reduce((s,d) => s + (d.monto||0), 0);
   const c = cajaAcumulada();
   let html = "";
 
@@ -392,7 +401,7 @@ function renderMensajesEstado(p) {
     estadoNegocio = null;
     html += `<div class="msg-estado info">💡 Primero define tu capital en la tarjeta “Capital del Negocio”. Sin ese número no se puede saber si vas ganando o perdiendo.</div>`;
   } else {
-    const valor = p.capitalStock + totalDeudas + c.caja;
+    const valor = p.capitalStock + c.afuera + c.caja;
     const gan   = valor - capitalNegocio;
     const pct   = capitalNegocio > 0 ? (gan / capitalNegocio * 100).toFixed(1) : "0";
     estadoNegocio = { valor, ganancia: gan, caja: c.caja, disponible: Math.max(0, Math.min(gan, c.caja)) };
@@ -400,10 +409,11 @@ function renderMensajesEstado(p) {
     html += `<div class="estado-tabla">
       ${filaEstado("🏦 Capital de los socios", capitalNegocio, { detalle: sociosGlobal.map(s => `${esc(s.nombre)} ${fmt(s.monto)}`).join(" + ") + ". Esto no se toca: es la base para medir si ganan o pierden." })}
       <div class="estado-sep">Lo que tiene tu negocio hoy:</div>
-      ${filaEstado("📦 Mercancía en bodega", p.capitalStock, { detalle: "Lo que tienes en inventario, a lo que te costó." })}
-      ${filaEstado("🧾 Plata que te deben", totalDeudas, { detalle: `${deudoresGlobal.length} persona(s) en “Deudas y Notas”.` })}
+      ${filaEstado("📦 Mercancía en bodega", p.capitalStock, { detalle: "Lo que tienes en inventario, a lo que te costó." +
+        (deudasEnMercancia ? ` Aquí adentro va incluido el material fiado sin registrar venta (te deben ${fmt(deudasEnMercancia)} por eso), por eso no se suma otra vez.` : "") })}
+      ${filaEstado("🧾 Plata que te deben (fiados y préstamos)", c.afuera, { detalle: "Fiados registrados en Ventas y plata prestada de la caja. Aún no está en caja." })}
       ${filaEstado("💰 Plata en caja", c.caja, { cls: c.caja < 0 ? "neg" : "", detalle:
-        `Ventas ${fmt(c.ventas)} − compras pagadas de caja ${fmt(c.compras)} − gastos de caja ${fmt(c.gastos)}` +
+        `Ventas ${fmt(c.ventas)} − fiados y préstamos sin pagar ${fmt(c.afuera)} − compras pagadas de caja ${fmt(c.compras)} − gastos de caja ${fmt(c.gastos)}` +
         (c.partido ? ` − ya partido ${fmt(c.partido)}` : "") + "." })}
       ${filaEstado("= Lo que vale tu negocio", valor, { cls: "total" })}
       ${filaEstado(gan >= 0 ? "📈 Ganancia sobre tu capital" : "📉 Pérdida sobre tu capital", gan, { cls: gan >= 0 ? "pos" : "neg",
@@ -533,17 +543,58 @@ function renderParticiones() {
 }
 
 // ===== DEUDORES =====
+const TIPOS_DEUDA = {
+  venta:    "🧾 Fiado (venta registrada)",
+  plata:    "💵 Plata prestada",
+  material: "📦 Material (en la mercancía)"
+};
+
+window.cambiarTipoDeuda = async function(id, tipo) {
+  try { await updateDoc(doc(db, "Deudores", id), { tipo }); }
+  catch(e) { alert("❌ " + e.message); }
+};
+
+// Crea la deuda del cliente o le suma la venta fiada a la que ya tiene
+async function anotarFiado(cliente, fecha, monto, nota, ventaId) {
+  const existente = deudoresGlobal.find(d => d.tipo === "venta" && d.nombre.trim().toLowerCase() === cliente.toLowerCase());
+  const mov = { fecha, tipo: existente ? "aumento" : "inicial", monto, nota, ventaId };
+  if (existente) {
+    await updateDoc(doc(db, "Deudores", existente.id), {
+      monto: (existente.monto||0) + monto,
+      movimientos: [...(existente.movimientos || []), mov]
+    });
+  } else {
+    await addDoc(collection(db, "Deudores"), {
+      nombre: cliente, fecha, monto, montoInicial: monto, tipo: "venta",
+      movimientos: [mov], creadoEn: new Date().toISOString()
+    });
+  }
+}
+
+// Si se elimina una venta fiada, se le quita ese valor a la deuda del cliente
+async function quitarFiado(ventaId) {
+  const d = deudoresGlobal.find(x => (x.movimientos || []).some(m => m.ventaId === ventaId));
+  if (!d) return;
+  const mov = d.movimientos.find(m => m.ventaId === ventaId);
+  const nuevoMonto = (d.monto||0) - (mov.monto||0);
+  if (nuevoMonto <= 0) { await deleteDoc(doc(db, "Deudores", d.id)); return; }
+  await updateDoc(doc(db, "Deudores", d.id), {
+    monto: nuevoMonto,
+    movimientos: d.movimientos.filter(m => m.ventaId !== ventaId)
+  });
+}
 window.guardarDeudor = async function() {
   const nombre = document.getElementById("deudaNombre").value.trim();
   const fecha  = document.getElementById("deudaFecha").value;
   const monto  = parseMonto(document.getElementById("deudaMonto").value);
   const nota   = document.getElementById("deudaNota").value.trim();
+  const tipo   = document.getElementById("deudaTipo").value;
   if (!nombre)   { alert("⚠️ Ingrese el nombre"); return; }
   if (!fecha)    { alert("⚠️ Ingrese la fecha"); return; }
   if (monto <= 0){ alert("⚠️ Ingrese el valor que debe"); return; }
   try {
     await addDoc(collection(db, "Deudores"), {
-      nombre, fecha, monto, montoInicial: monto,
+      nombre, fecha, monto, montoInicial: monto, tipo,
       movimientos: [{ fecha: hoy(), tipo: "inicial", monto, nota }],
       creadoEn: new Date().toISOString()
     });
@@ -572,13 +623,17 @@ function renderDeudores() {
     <div class="reg-card">
       <div class="reg-head ${nivel}">
         <div class="reg-head-left">
-          <h4>👤 ${esc(d.nombre)}</h4>
+          <h4>👤 ${esc(d.nombre)} <span class="tag-deuda">${TIPOS_DEUDA[tipoDeuda(d)]}</span></h4>
           <p>Debe desde el ${d.fecha} · <strong>${diasTxt}</strong>${dias > 30 ? " ⚠️" : ""}</p>
         </div>
         <div class="reg-monto">${fmt(d.monto)}</div>
       </div>
       <div class="reg-body" style="flex-direction:column">${movs}</div>
-      <div class="reg-actions">
+      ${!d.tipo ? `<div class="aviso-tipo">❓ Esta deuda es de antes. Se está contando como <strong>material dentro de la mercancía</strong>. Si fue plata prestada o la venta sí está registrada, cámbiale el tipo:</div>` : ""}
+      <div class="reg-actions" style="flex-wrap:wrap">
+        <select class="select-tipo-deuda" onchange="cambiarTipoDeuda('${d.id}', this.value)" title="Tipo de deuda">
+          ${Object.entries(TIPOS_DEUDA).map(([k,v]) => `<option value="${k}" ${tipoDeuda(d) === k ? "selected" : ""}>${v}</option>`).join("")}
+        </select>
         <button class="btn-naranja btn-sm" onclick="abrirMovDeuda('${d.id}','aumento')">➕ Aumentar deuda</button>
         <button class="btn-primary btn-sm" onclick="abrirMovDeuda('${d.id}','abono')">➖ Abonó</button>
         <button class="btn-verde btn-sm" onclick="marcarDeudaPagada('${d.id}')">✅ Pagó todo</button>
@@ -627,7 +682,11 @@ window.guardarMovDeuda = async function() {
 window.marcarDeudaPagada = async function(id) {
   const d = deudoresGlobal.find(x => x.id === id); if(!d) return;
   if (!confirm(`✅ ¿${d.nombre} pagó los ${fmt(d.monto)}? Se quitará de la lista.`)) return;
-  try { await deleteDoc(doc(db, "Deudores", id)); }
+  try {
+    await deleteDoc(doc(db, "Deudores", id));
+    if (deudaEnMercancia(d))
+      alert(`💡 Esta deuda era de material sin venta registrada.\nPara que la cuenta quede exacta, registra ahora en Ventas (de contado) lo que se llevó ${d.nombre}: así el material sale del inventario y los ${fmt(d.monto)} entran a la caja.`);
+  }
   catch(e) { alert("❌ " + e.message); }
 };
 
@@ -932,8 +991,10 @@ window.guardarVenta = async function() {
   const cantidad    = parseFloat(document.getElementById("ventaCantidad").value)||0;
   const precio      = parseMonto(document.getElementById("ventaPrecio").value);
   const observacion = document.getElementById("ventaObservacion").value.trim();
+  const fiado       = document.querySelector("input[name='ventaPago']:checked")?.value === "fiado";
 
   if (!fecha)    { alert("⚠️ Ingrese la fecha"); return; }
+  if (fiado && !cliente) { alert("⚠️ Para una venta fiada escribe el nombre del cliente"); return; }
   if (!prodId)   { alert("⚠️ Seleccione un producto"); return; }
   if (cantidad<=0){ alert("⚠️ Ingrese una cantidad válida"); return; }
   if (precio<=0)  { alert("⚠️ Ingrese el precio de venta"); return; }
@@ -954,18 +1015,19 @@ window.guardarVenta = async function() {
   const gananciaVenta = esGranel ? 0 : total - costoVenta; // granel: ganancia = 0 aquí, se calcula en el balance
 
   try {
-    await addDoc(collection(db,"Ventas"), {
+    const ventaRef = await addDoc(collection(db,"Ventas"), {
       fecha, diaSemana: getDia(fecha), cliente, productoId: prodId,
       productoNombre: prod.nombre, productoUnidad: prod.unidad, tipoStock: prod.tipoStock,
       cantidad, precioUnitario: precio, total, costoVenta, gananciaVenta,
-      observacion, estado: "pagado", creadoEn: new Date().toISOString()
+      observacion, estado: fiado ? "fiado" : "pagado", fiado, creadoEn: new Date().toISOString()
     });
+    if (fiado) await anotarFiado(cliente, fecha, total, `${cantidad} ${prod.unidad} de ${prod.nombre}`, ventaRef.id);
 
     // Reducir stock
     const nuevoStock = Math.max(0, (prod.stock||0) - cantidad);
     await updateDoc(doc(db,"Productos",prodId), { stock: nuevoStock });
 
-    alert("✅ Venta registrada\n" + prod.nombre + " · " + fmt(total));
+    alert("✅ Venta registrada\n" + prod.nombre + " · " + fmt(total) + (fiado ? `\n🧾 Fiado: se anotó la deuda de ${cliente}` : ""));
     limpiarFormVenta();
   } catch(e) { alert("❌ Error: "+e.message); }
 };
@@ -978,6 +1040,7 @@ function limpiarFormVenta() {
   document.getElementById("ventaTotal") && (document.getElementById("ventaTotal").textContent="$0");
   document.getElementById("ventaStockInfo") && (document.getElementById("ventaStockInfo").textContent="");
   document.getElementById("ventaFecha") && (document.getElementById("ventaFecha").value=hoy());
+  const contado = document.querySelector("input[name='ventaPago'][value='contado']"); if(contado) contado.checked = true;
 }
 
 function renderVentas(lista) {
@@ -992,7 +1055,7 @@ function renderVentas(lista) {
     <div class="reg-card">
       <div class="reg-head venta-h">
         <div class="reg-head-left">
-          <h4>💰 ${v.productoNombre||"Venta"}</h4>
+          <h4>💰 ${v.productoNombre||"Venta"}${v.fiado ? ' <span class="tag-deuda">🧾 Fiado</span>' : ""}</h4>
           <p>${v.diaSemana||""}, ${v.fecha||""} ${v.cliente ? "· Cliente: "+v.cliente : ""}</p>
         </div>
         <div class="reg-monto">${fmt(v.total)}</div>
@@ -1055,9 +1118,11 @@ window.guardarEdicionVenta = async function() {
 
 window.eliminarVenta = async function(id, prodId, cantidad) {
   if (!esAdmin) return;
-  if (!confirm("⚠️ ¿Eliminar esta venta? El stock se devolverá.")) return;
+  const v = ventasGlobal.find(x=>x.id===id);
+  if (!confirm("⚠️ ¿Eliminar esta venta? El stock se devolverá." + (v?.fiado ? "\nTambién se le quitará ese valor a la deuda del cliente." : ""))) return;
   try {
     await deleteDoc(doc(db,"Ventas",id));
+    if (v?.fiado) await quitarFiado(id);
     if (prodId) {
       const prod = productosGlobal.find(p=>p.id===prodId);
       if (prod) await updateDoc(doc(db,"Productos",prodId), { stock: (prod.stock||0)+cantidad });

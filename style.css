@@ -204,6 +204,9 @@ button { cursor: pointer; font-weight: 700; border: none; border-radius: 8px; pa
 .mov-deuda:last-child { border-bottom: none; }
 .mov-deuda.abono strong { color: var(--verde); }
 .mov-deuda.aumento strong, .mov-deuda.inicial strong { color: var(--rojo); }
+.tag-deuda { font-size: 0.7rem; font-weight: 700; background: rgba(255,255,255,0.25); border: 1px solid rgba(255,255,255,0.4); border-radius: 10px; padding: 2px 8px; margin-left: 4px; white-space: nowrap; }
+.aviso-tipo { margin: 0 16px 8px; padding: 8px 12px; background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; font-size: 0.8rem; color: #7c5e00; }
+.select-tipo-deuda { width: auto; padding: 6px 8px; font-size: 0.8rem; }
 .nota-texto { font-size: 0.9rem; margin-top: 4px; white-space: pre-wrap; line-height: 1.5; }
 textarea { resize: vertical; font-family: inherit; }
 .msg-estado { padding: 10px 14px; border-radius: 8px; margin-bottom: 8px; font-size: 0.88rem; line-height: 1.45; border-left: 4px solid; }
