@@ -98,17 +98,23 @@
       </div>
       <div class="card">
         <h3 class="card-titulo">🏦 Capital del Negocio</h3>
-        <p class="capital-nota">Cuánto dinero tienes metido en el negocio. Contra este valor se mide si vas ganando o perdiendo.</p>
+        <p class="capital-nota">Lo que han metido los socios en el negocio. El capital es la suma de todos. Contra este valor se mide si van ganando o perdiendo.</p>
         <div class="capital-valor" id="capitalNegocio">$0</div>
         <div class="capital-sub" id="capitalNegocioSub">Sin definir</div>
+        <div id="listaSocios" style="margin-top:10px"></div>
         <div id="capitalEditor" style="display:none;margin-top:12px">
-          <input type="text" id="capitalInput" placeholder="Ej: 20.000.000" inputmode="numeric">
+          <div id="sociosEditor"></div>
+          <button class="btn-outline btn-sm" style="margin-top:8px" onclick="agregarFilaSocio()">➕ Agregar socio</button>
+          <div class="estado-fila total" style="margin-top:10px;border-radius:8px">
+            <div class="estado-lbl">Capital total</div>
+            <div class="estado-val" id="sociosTotal">$0</div>
+          </div>
           <div class="form-actions" style="margin-top:10px;padding-top:10px">
             <button class="btn-primary btn-sm" onclick="guardarCapital()">💾 Guardar</button>
             <button class="btn-outline btn-sm" onclick="toggleEditorCapital(false)">Cancelar</button>
           </div>
         </div>
-        <button class="btn-outline btn-sm" id="btnEditarCapital" style="margin-top:12px;display:none" onclick="toggleEditorCapital(true)">✏️ Editar capital</button>
+        <button class="btn-outline btn-sm" id="btnEditarCapital" style="margin-top:12px;display:none" onclick="toggleEditorCapital(true)">✏️ Editar socios y capital</button>
       </div>
     </div>
 
@@ -116,6 +122,33 @@
     <div class="card" style="margin-top:16px">
       <h3 class="card-titulo">🧭 ¿Cómo voy?</h3>
       <div id="mensajesEstado"><p class="empty-txt">Calculando...</p></div>
+    </div>
+
+    <!-- Partir ganancias (solo admin) -->
+    <div class="card" id="cardPartir" style="margin-top:16px;display:none">
+      <h3 class="card-titulo">✂️ Partir ganancias</h3>
+      <p class="capital-nota">Aquí ves cuánto puedes sacar <strong>sin tocar el capital</strong>. Lo que partas se descuenta de la caja y de la ganancia.</p>
+      <div id="partirResumen"></div>
+      <div class="grid-form" style="margin-top:16px">
+        <div class="form-group">
+          <label>💵 ¿Cuánto vas a partir?</label>
+          <input type="text" id="partirMonto" placeholder="Ej: 500.000" inputmode="numeric">
+        </div>
+        <div class="form-group">
+          <label>📅 Fecha</label>
+          <input type="date" id="partirFecha">
+        </div>
+        <div class="form-group full-col">
+          <label>👤 Para quién / detalle (opcional)</label>
+          <input type="text" id="partirNota" placeholder="Ej: Para mí 50%, para mi socio 50%">
+        </div>
+        <div class="full-col" id="partirPreview"></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-verde" onclick="guardarParticion()">✂️ Registrar partición</button>
+      </div>
+      <h4 class="sub-titulo">📜 Particiones hechas</h4>
+      <div id="listaParticiones"><p class="empty-txt">Aún no has partido ganancias.</p></div>
     </div>
 
     <!-- Caja vs Capital -->
@@ -539,6 +572,7 @@
     <!-- Block de notas -->
     <div class="card form-card" style="margin-top:28px">
       <h2 class="form-titulo">📓 Block de notas del día</h2>
+      <p class="stock-info" style="margin:-8px 0 14px">Estas notas son solo para ti: no se suman ni se restan en ninguna cuenta.</p>
       <div class="grid-form">
         <div class="form-group">
           <label>📅 Fecha</label>

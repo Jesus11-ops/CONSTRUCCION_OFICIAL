@@ -29,7 +29,10 @@ let gastosGlobal    = [];
 let cobrosGlobal    = [];
 let deudoresGlobal  = [];
 let notasGlobal     = [];
-let capitalNegocio  = null; // null = aún no definido
+let particionesGlobal = [];
+let capitalNegocio  = null; // null = aún no definido; es la suma de lo aportado por los socios
+let sociosGlobal    = [];   // [{ nombre, monto }]
+let estadoNegocio   = null; // último cálculo de valor/ganancia, usado por "Partir ganancias"
 let filtroDesde = null;
 let filtroHasta = null;
 
@@ -50,7 +53,10 @@ const PRODUCTOS_INICIALES = [
 ];
 
 // ===== FORMATO MONEDA =====
-function fmt(n) { return "$" + Number(n || 0).toLocaleString("es-CO"); }
+function fmt(n) {
+  const v = Math.round(Number(n || 0));
+  return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("es-CO");
+}
 function parseMonto(str) { return Number(String(str).replace(/\D/g, "")) || 0; }
 function hoy() {
   // Usamos America/Bogota explícitamente en vez de toISOString() (que da la fecha en UTC).
@@ -87,6 +93,7 @@ onAuthStateChanged(auth, async user => {
   document.getElementById("formCompraAdmin")  && (document.getElementById("formCompraAdmin").style.display  = esAdmin ? "block" : "none");
   document.getElementById("formGastoAdmin")   && (document.getElementById("formGastoAdmin").style.display   = esAdmin ? "block" : "none");
   document.getElementById("btnEditarCapital") && (document.getElementById("btnEditarCapital").style.display = esAdmin ? "inline-block" : "none");
+  document.getElementById("cardPartir")       && (document.getElementById("cardPartir").style.display       = esAdmin ? "block" : "none");
 
   iniciarFechasFiltro();
   await verificarProductosIniciales();
@@ -113,7 +120,7 @@ function iniciarFechasFiltro() {
   filtroDesde = ini; filtroHasta = fin;
   ["fechaDesde","informeDesde","ventaFiltroDesde"].forEach(id => { const el = document.getElementById(id); if(el) el.value = ini; });
   ["fechaHasta","informeHasta","ventaFiltroHasta"].forEach(id => { const el = document.getElementById(id); if(el) el.value = fin; });
-  ["ingresoFecha","ventaFecha","compraFecha","egresoFecha","gastoFecha","deudaFecha","notaFecha"].forEach(id => { const el = document.getElementById(id); if(el) el.value = hoy(); });
+  ["ingresoFecha","ventaFecha","compraFecha","egresoFecha","gastoFecha","deudaFecha","notaFecha","partirFecha"].forEach(id => { const el = document.getElementById(id); if(el) el.value = hoy(); });
 }
 
 window.filtroMesActual = () => { iniciarFechasFiltro(); actualizarResumen(); };
@@ -134,9 +141,14 @@ function iniciarListeners() {
   onSnapshot(query(collection(db, "Gastos"),   orderBy("fecha","desc")), snap => { gastosGlobal   = snap.docs.map(d=>({id:d.id,...d.data()})); renderGastos(); actualizarResumen(); });
   onSnapshot(query(collection(db, "CuentasCobrar"), orderBy("fecha","desc")), snap => { cobrosGlobal = snap.docs.map(d=>({id:d.id,...d.data()})); actualizarResumen(); });
   onSnapshot(query(collection(db, "Deudores"), orderBy("fecha")),        snap => { deudoresGlobal = snap.docs.map(d=>({id:d.id,...d.data()})); renderDeudores(); actualizarResumen(); });
-  onSnapshot(query(collection(db, "Notas"),    orderBy("fecha","desc")), snap => { notasGlobal    = snap.docs.map(d=>({id:d.id,...d.data()})); renderNotas(); actualizarResumen(); });
+  onSnapshot(query(collection(db, "Notas"),    orderBy("fecha","desc")), snap => { notasGlobal    = snap.docs.map(d=>({id:d.id,...d.data()})); renderNotas(); });
+  onSnapshot(query(collection(db, "Particiones"), orderBy("fecha","desc")), snap => { particionesGlobal = snap.docs.map(d=>({id:d.id,...d.data()})); actualizarResumen(); });
   onSnapshot(doc(db, "Config", "capital"), snap => {
-    capitalNegocio = snap.exists() ? (snap.data().monto ?? null) : null;
+    const data = snap.exists() ? snap.data() : {};
+    // Capital guardado antes de existir los socios: se toma como un solo socio
+    sociosGlobal = Array.isArray(data.socios) ? data.socios
+      : (data.monto ? [{ nombre: "Socio 1", monto: data.monto }] : []);
+    capitalNegocio = sociosGlobal.length ? sociosGlobal.reduce((s,x) => s + (x.monto||0), 0) : null;
     actualizarResumen();
   });
 }
@@ -201,14 +213,9 @@ function actualizarResumen() {
   if (card) card.className = "res-card " + (ganancia >= 0 ? "azul" : "rojo");
 
   // ── CAJA Y CAPITAL ──
-  const comprasDeCaja    = comprasPer.reduce((s,c) => s + (c.montoDeCaja    || (c.fuenteDinero==="caja"    ? c.costoTotal : 0) || 0), 0);
+  const comprasDeCaja    = comprasPer.reduce((s,c) => s + compraDeCaja(c), 0);
   const comprasDeCapital = comprasPer.reduce((s,c) => s + (c.montoDeCapital || (c.fuenteDinero==="capital" ? c.costoTotal : 0) || 0), 0);
-  const gastosDeCaja     = gastosPer.reduce((s,g) => {
-    if (!g.fuenteDinero || g.fuenteDinero === "caja") return s + (g.monto||0);
-    if (g.fuenteDinero === "capital") return s;
-    // mixto: usar montoDeCaja si existe
-    return s + (g.montoDeCaja || 0);
-  }, 0);
+  const gastosDeCaja     = gastosPer.reduce((s,g) => s + gastoDeCaja(g), 0);
   const gastosDeCapital  = gastosPer.reduce((s,g) => {
     if (g.fuenteDinero === "capital") return s + (g.monto||0);
     if (g.fuenteDinero === "mixto")   return s + (g.montoDeCapital||0);
@@ -268,7 +275,7 @@ function actualizarResumen() {
   }
 
   renderCapitalNegocio();
-  renderMensajesEstado({ ganancia, capitalStock: capital });
+  renderMensajesEstado({ ganancia, gananciaContable, ventasGranelPer, comprasGranelPer, totalGastos, totalVentas, capitalStock: capital });
   renderTopProductos(ventasPer);
 }
 
@@ -279,75 +286,250 @@ function renderCapitalNegocio() {
     setText("capitalNegocioSub", esAdmin ? "Toca “Editar capital” para ponerlo" : "El administrador aún no lo ha definido");
   } else {
     setText("capitalNegocio", fmt(capitalNegocio));
-    setText("capitalNegocioSub", "Capital declarado del negocio");
+    setText("capitalNegocioSub", `Suma de ${sociosGlobal.length} socio(s)`);
   }
+  const lista = document.getElementById("listaSocios");
+  if (lista) lista.innerHTML = sociosGlobal.map(s => `
+    <div class="mov-deuda">
+      <span>👤 ${esc(s.nombre)} <span class="estado-det">(${pctSocio(s)}% del negocio)</span></span>
+      <strong>${fmt(s.monto)}</strong>
+    </div>`).join("");
 }
+
+function pctSocio(s) {
+  return capitalNegocio ? ((s.monto||0) / capitalNegocio * 100).toFixed(1) : "0";
+}
+
+// ── Editor de socios ──
+function filaSocioHtml(nombre = "", monto = 0) {
+  return `<div class="socio-fila">
+    <input type="text" class="socio-nombre" placeholder="Nombre del socio" value="${esc(nombre)}">
+    <input type="text" class="socio-monto" placeholder="Lo que aportó" inputmode="numeric" value="${monto ? monto.toLocaleString("es-CO") : ""}">
+    <button class="btn-rojo btn-sm" title="Quitar socio" onclick="quitarFilaSocio(this)">🗑️</button>
+  </div>`;
+}
+
+function totalSociosEditor() {
+  const total = [...document.querySelectorAll("#sociosEditor .socio-monto")].reduce((s,i) => s + parseMonto(i.value), 0);
+  setText("sociosTotal", fmt(total));
+}
+
+window.agregarFilaSocio = function() {
+  document.getElementById("sociosEditor").insertAdjacentHTML("beforeend", filaSocioHtml());
+  document.querySelector("#sociosEditor .socio-fila:last-child .socio-nombre")?.focus();
+};
+
+window.quitarFilaSocio = function(btn) {
+  btn.closest(".socio-fila").remove();
+  totalSociosEditor();
+};
 
 window.toggleEditorCapital = function(abrir) {
   const ed  = document.getElementById("capitalEditor");
   const btn = document.getElementById("btnEditarCapital");
   if (ed)  ed.style.display  = abrir ? "block" : "none";
   if (btn) btn.style.display = abrir ? "none" : "inline-block";
-  const inp = document.getElementById("capitalInput");
-  if (inp && abrir) { inp.value = capitalNegocio ? capitalNegocio.toLocaleString("es-CO") : ""; inp.focus(); }
+  if (abrir) {
+    const filas = sociosGlobal.length ? sociosGlobal : [{ nombre: "", monto: 0 }];
+    document.getElementById("sociosEditor").innerHTML = filas.map(s => filaSocioHtml(s.nombre, s.monto)).join("");
+    totalSociosEditor();
+  }
 };
 
 window.guardarCapital = async function() {
   if (!esAdmin) { alert("⛔ Solo el administrador puede cambiar el capital."); return; }
-  const monto = parseMonto(document.getElementById("capitalInput").value);
-  if (monto <= 0) { alert("⚠️ Ingrese el valor del capital"); return; }
+  const socios = [];
+  for (const fila of document.querySelectorAll("#sociosEditor .socio-fila")) {
+    const nombre = fila.querySelector(".socio-nombre").value.trim();
+    const monto  = parseMonto(fila.querySelector(".socio-monto").value);
+    if (!nombre && !monto) continue; // fila vacía
+    if (!nombre)    { alert("⚠️ Falta el nombre de un socio"); return; }
+    if (monto <= 0) { alert(`⚠️ Ingrese lo que aportó ${nombre}`); return; }
+    socios.push({ nombre, monto });
+  }
+  if (!socios.length) { alert("⚠️ Agregue al menos un socio con su aporte"); return; }
+  const monto = socios.reduce((s,x) => s + x.monto, 0);
   try {
-    await setDoc(doc(db, "Config", "capital"), { monto, actualizadoEn: new Date().toISOString() });
+    await setDoc(doc(db, "Config", "capital"), { socios, monto, actualizadoEn: new Date().toISOString() });
     toggleEditorCapital(false);
   } catch(e) { alert("❌ Error: " + e.message); }
 };
 
 // ===== MENSAJES: ¿CÓMO VOY? =====
-function renderMensajesEstado({ ganancia, capitalStock }) {
+// Lo que salió de la caja (no del capital) en una compra o un gasto
+function compraDeCaja(c) { return c.montoDeCaja || (c.fuenteDinero === "caja" ? c.costoTotal : 0) || 0; }
+function gastoDeCaja(g) {
+  if (!g.fuenteDinero || g.fuenteDinero === "caja") return g.monto || 0;
+  if (g.fuenteDinero === "capital") return 0;
+  return g.montoDeCaja || 0; // mixto
+}
+
+// Caja acumulada de todo el tiempo (no depende del filtro de fechas). Las notas NO entran aquí.
+function cajaAcumulada() {
+  const ventas  = ventasGlobal.reduce((s,v) => s + (v.total||0), 0);
+  const compras = comprasGlobal.reduce((s,c) => s + compraDeCaja(c), 0);
+  const gastos  = gastosGlobal.reduce((s,g) => s + gastoDeCaja(g), 0);
+  const partido = particionesGlobal.reduce((s,p) => s + (p.monto||0), 0);
+  return { ventas, compras, gastos, partido, caja: ventas - compras - gastos - partido };
+}
+
+function filaEstado(lbl, valor, { cls = "", detalle = "" } = {}) {
+  return `<div class="estado-fila ${cls}">
+    <div><div class="estado-lbl">${lbl}</div>${detalle ? `<div class="estado-det">${detalle}</div>` : ""}</div>
+    <div class="estado-val">${fmt(valor)}</div>
+  </div>`;
+}
+
+function renderMensajesEstado(p) {
   const container = document.getElementById("mensajesEstado"); if(!container) return;
-  const msgs = []; // { tipo: "ok" | "mal" | "info", texto }
-
   const totalDeudas = deudoresGlobal.reduce((s,d) => s + (d.monto||0), 0);
-  const ultimoCierre = notasGlobal.find(n => n.cierre !== null && n.cierre !== undefined);
+  const c = cajaAcumulada();
+  let html = "";
 
-  // 1. Valor actual del negocio vs. capital
+  // ── 1. Estado general frente al capital (todo el tiempo) ──
+  html += `<h4 class="sub-titulo">1️⃣ ¿Cuánto vale hoy tu negocio frente a lo que invertiste?</h4>`;
   if (capitalNegocio === null) {
-    msgs.push({ tipo: "info", texto: "Define tu capital (arriba) para saber si estás ganando o perdiendo frente a lo que invertiste." });
+    estadoNegocio = null;
+    html += `<div class="msg-estado info">💡 Primero define tu capital en la tarjeta “Capital del Negocio”. Sin ese número no se puede saber si vas ganando o perdiendo.</div>`;
   } else {
-    const efectivo = ultimoCierre ? ultimoCierre.cierre : 0;
-    const valorActual = capitalStock + totalDeudas + efectivo;
-    const diff = valorActual - capitalNegocio;
-    const pct  = capitalNegocio > 0 ? (diff / capitalNegocio * 100).toFixed(1) : "0";
-    const detalle = `Inventario ${fmt(capitalStock)} + te deben ${fmt(totalDeudas)}` +
-      (ultimoCierre ? ` + efectivo ${fmt(efectivo)} (cierre del ${ultimoCierre.fecha})` : "");
-    if (diff >= 0) msgs.push({ tipo: "ok",  texto: `Vas GANANDO: tu negocio vale ${fmt(valorActual)}, ${fmt(diff)} más que tu capital (+${pct}%). ${detalle}.` });
-    else           msgs.push({ tipo: "mal", texto: `Vas PERDIENDO: tu negocio vale ${fmt(valorActual)}, ${fmt(Math.abs(diff))} menos que tu capital (${pct}%). ${detalle}.` });
-    if (!ultimoCierre) msgs.push({ tipo: "info", texto: "No has anotado con cuánto dinero terminas el día. Anótalo en el Block de notas para que la cuenta incluya el efectivo." });
+    const valor = p.capitalStock + totalDeudas + c.caja;
+    const gan   = valor - capitalNegocio;
+    const pct   = capitalNegocio > 0 ? (gan / capitalNegocio * 100).toFixed(1) : "0";
+    estadoNegocio = { valor, ganancia: gan, caja: c.caja, disponible: Math.max(0, Math.min(gan, c.caja)) };
+
+    html += `<div class="estado-tabla">
+      ${filaEstado("🏦 Capital de los socios", capitalNegocio, { detalle: sociosGlobal.map(s => `${esc(s.nombre)} ${fmt(s.monto)}`).join(" + ") + ". Esto no se toca: es la base para medir si ganan o pierden." })}
+      <div class="estado-sep">Lo que tiene tu negocio hoy:</div>
+      ${filaEstado("📦 Mercancía en bodega", p.capitalStock, { detalle: "Lo que tienes en inventario, a lo que te costó." })}
+      ${filaEstado("🧾 Plata que te deben", totalDeudas, { detalle: `${deudoresGlobal.length} persona(s) en “Deudas y Notas”.` })}
+      ${filaEstado("💰 Plata en caja", c.caja, { cls: c.caja < 0 ? "neg" : "", detalle:
+        `Ventas ${fmt(c.ventas)} − compras pagadas de caja ${fmt(c.compras)} − gastos de caja ${fmt(c.gastos)}` +
+        (c.partido ? ` − ya partido ${fmt(c.partido)}` : "") + "." })}
+      ${filaEstado("= Lo que vale tu negocio", valor, { cls: "total" })}
+      ${filaEstado(gan >= 0 ? "📈 Ganancia sobre tu capital" : "📉 Pérdida sobre tu capital", gan, { cls: gan >= 0 ? "pos" : "neg",
+        detalle: `Lo que vale tu negocio (${fmt(valor)}) − tu capital (${fmt(capitalNegocio)}).` })}
+    </div>`;
+
+    html += gan >= 0
+      ? `<div class="msg-estado ok">✅ <strong>Vas GANANDO ${fmt(gan)} (+${pct}%).</strong> Si vendieras toda la mercancía a lo que te costó y te pagaran todo lo que te deben, tendrías ${fmt(gan)} más de lo que invertiste.</div>`
+      : `<div class="msg-estado mal">⚠️ <strong>Vas PERDIENDO ${fmt(Math.abs(gan))} (${pct}%).</strong> Hoy tu negocio vale menos que lo que invertiste. Revisa gastos, precios de venta y lo que te deben.</div>`;
   }
 
-  // 2. Ganancia del período
-  if (ganancia > 0)      msgs.push({ tipo: "ok",  texto: `En el período seleccionado llevas ${fmt(ganancia)} de ganancia neta. ¡Bien!` });
-  else if (ganancia < 0) msgs.push({ tipo: "mal", texto: `En el período seleccionado vas en ${fmt(ganancia)}. Revisa gastos y compras.` });
-
-  // 3. Último día con apertura y cierre
-  const ultimoDia = notasGlobal.find(n => n.apertura != null && n.cierre != null);
-  if (ultimoDia) {
-    const d = ultimoDia.cierre - ultimoDia.apertura;
-    if (d >= 0) msgs.push({ tipo: "ok",  texto: `El ${ultimoDia.fecha} amaneciste con ${fmt(ultimoDia.apertura)} y terminaste con ${fmt(ultimoDia.cierre)}: entró ${fmt(d)}.` });
-    else        msgs.push({ tipo: "mal", texto: `El ${ultimoDia.fecha} amaneciste con ${fmt(ultimoDia.apertura)} y terminaste con ${fmt(ultimoDia.cierre)}: salieron ${fmt(Math.abs(d))} más de lo que entró.` });
+  // ── 2. Resultado del período seleccionado ──
+  html += `<h4 class="sub-titulo">2️⃣ ¿Cómo te fue del ${filtroDesde || "—"} al ${filtroHasta || "—"}?</h4>
+    <div class="estado-tabla">
+      ${filaEstado("💵 Total vendido", p.totalVentas)}
+      ${filaEstado("➕ Ganancia en productos por unidad", p.gananciaContable, { detalle: "Precio de venta − lo que te costó cada producto (cemento, varillas, etc.)." })}
+      ${p.ventasGranelPer || p.comprasGranelPer ? `
+      ${filaEstado("➕ Ventas a granel", p.ventasGranelPer, { detalle: "Gravilla, arena, etc." })}
+      ${filaEstado("➖ Cargamentos a granel comprados", -p.comprasGranelPer, { detalle: "Se resta completo el volco/camión que pagaste en estas fechas." })}` : ""}
+      ${filaEstado("➖ Gastos", -p.totalGastos, { detalle: "Flete, arriendo, servicios, nómina…" })}
+      ${filaEstado(p.ganancia >= 0 ? "= Ganaste en estas fechas" : "= Perdiste en estas fechas", p.ganancia, { cls: p.ganancia >= 0 ? "pos" : "neg" })}
+    </div>`;
+  if (p.ganancia >= 0) {
+    html += `<div class="msg-estado ok">✅ En estas fechas el negocio dejó ${fmt(p.ganancia)} de ganancia.</div>`;
+  } else if (p.comprasGranelPer > p.ventasGranelPer) {
+    html += `<div class="msg-estado info">💡 Sale negativo porque en estas fechas pagaste ${fmt(p.comprasGranelPer)} en cargamentos a granel y de eso has vendido ${fmt(p.ventasGranelPer)}. No es plata perdida: está en el material que aún no vendes. Se recupera a medida que vendas.</div>`;
+  } else {
+    html += `<div class="msg-estado mal">⚠️ En estas fechas salió más de lo que entró (${fmt(p.ganancia)}). Revisa gastos y precios de venta.</div>`;
   }
 
-  // 4. Deudas
-  if (totalDeudas > 0) {
-    const viejos = deudoresGlobal.filter(d => diasDesde(d.fecha) > 30);
-    msgs.push({ tipo: "info", texto: `Te deben ${fmt(totalDeudas)} entre ${deudoresGlobal.length} persona(s).` });
-    if (viejos.length) msgs.push({ tipo: "mal", texto: `${viejos.length} persona(s) llevan más de 30 días debiendo: ${viejos.map(d => esc(d.nombre)).join(", ")}. Toca cobrar.` });
-    if (capitalNegocio && totalDeudas > capitalNegocio * 0.25)
-      msgs.push({ tipo: "mal", texto: `Lo que te deben es más del 25% de tu capital. Estás fiando mucho.` });
-  }
+  // ── 3. Alertas ──
+  const alertas = [];
+  const viejos = deudoresGlobal.filter(d => diasDesde(d.fecha) > 30);
+  if (viejos.length) alertas.push(`<div class="msg-estado mal">⚠️ ${viejos.length} persona(s) llevan más de 30 días debiendo: <strong>${viejos.map(d => `${esc(d.nombre)} (${diasDesde(d.fecha)} días, ${fmt(d.monto)})`).join(", ")}</strong>. Toca cobrar.</div>`);
+  if (capitalNegocio && totalDeudas > capitalNegocio * 0.25)
+    alertas.push(`<div class="msg-estado mal">⚠️ Te deben ${fmt(totalDeudas)}, más del 25% de tu capital. Estás fiando mucho.</div>`);
+  if (c.caja < 0)
+    alertas.push(`<div class="msg-estado mal">⚠️ La caja da negativa (${fmt(c.caja)}): ha salido de caja más plata de la que ha entrado por ventas. Revisa que las compras pagadas con tu capital estén marcadas como “Capital Externo”.</div>`);
+  if (alertas.length) html += `<h4 class="sub-titulo">3️⃣ Ojo con esto</h4>` + alertas.join("");
 
-  const icon = { ok: "✅", mal: "⚠️", info: "💡" };
-  container.innerHTML = msgs.map(m => `<div class="msg-estado ${m.tipo}">${icon[m.tipo]} ${m.texto}</div>`).join("");
+  container.innerHTML = html;
+  renderPartir();
+}
+
+// ===== PARTIR GANANCIAS =====
+function renderPartir() {
+  const cont = document.getElementById("partirResumen"); if(!cont) return;
+  if (!estadoNegocio) {
+    cont.innerHTML = `<div class="msg-estado info">💡 Define tu capital primero para saber cuánto puedes partir.</div>`;
+  } else {
+    const e = estadoNegocio;
+    const nota = e.ganancia <= 0
+      ? `<div class="msg-estado mal">⚠️ Ahora no hay ganancia para partir: cualquier cosa que saques sería del capital.</div>`
+      : e.caja <= 0
+        ? `<div class="msg-estado mal">⚠️ Hay ganancia, pero no hay plata en caja: está en mercancía o en lo que te deben. Cuando vendas o te paguen, podrás partir.</div>`
+        : e.ganancia > e.caja
+          ? `<div class="msg-estado info">💡 Tu ganancia es ${fmt(e.ganancia)}, pero en caja solo hay ${fmt(e.caja)}. El resto está en mercancía o en lo que te deben, por eso solo puedes partir lo que hay en caja.</div>`
+          : "";
+    cont.innerHTML = `<div class="estado-tabla">
+      ${filaEstado("📈 Ganancia sobre tu capital", e.ganancia, { cls: e.ganancia >= 0 ? "pos" : "neg" })}
+      ${filaEstado("💰 Plata en caja", e.caja, { cls: e.caja < 0 ? "neg" : "" })}
+      ${filaEstado("✂️ Ya partido antes", particionesGlobal.reduce((s,p) => s + (p.monto||0), 0), { detalle: `${particionesGlobal.length} partición(es). Ya está descontado de la caja.` })}
+      ${filaEstado("✅ Puedes partir hasta", e.disponible, { cls: "total" })}
+    </div>${nota}`;
+  }
+  calcularPreviewParticion();
+  renderParticiones();
+}
+
+window.calcularPreviewParticion = function() {
+  const el = document.getElementById("partirPreview"); if(!el) return;
+  const x = parseMonto(document.getElementById("partirMonto")?.value);
+  if (!x || !estadoNegocio) { el.innerHTML = ""; return; }
+  const e = estadoNegocio;
+  if (x > e.disponible) {
+    el.innerHTML = `<div class="msg-estado mal">⚠️ Te pasas por ${fmt(x - e.disponible)}. Solo puedes partir ${fmt(e.disponible)} sin tocar el capital.</div>`;
+    return;
+  }
+  el.innerHTML = `<div class="msg-estado ok">
+    Si partes <strong>${fmt(x)}</strong>:<br>
+    • Te quedan <strong>${fmt(e.disponible - x)}</strong> que todavía podrías partir.<br>
+    • La caja queda en <strong>${fmt(e.caja - x)}</strong>.<br>
+    • La ganancia sobre el capital queda en <strong>${fmt(e.ganancia - x)}</strong>.<br>
+    • El capital de <strong>${fmt(capitalNegocio)}</strong> sigue intacto.
+    ${sociosGlobal.length > 1 ? `<br><br>Repartido según lo que aportó cada socio:<br>` +
+      sociosGlobal.map(s => `• ${esc(s.nombre)} (${pctSocio(s)}%): <strong>${fmt(x * (s.monto||0) / capitalNegocio)}</strong>`).join("<br>") : ""}
+  </div>`;
+};
+
+window.guardarParticion = async function() {
+  if (!esAdmin) { alert("⛔ Solo el administrador puede partir ganancias."); return; }
+  const monto = parseMonto(document.getElementById("partirMonto").value);
+  const fecha = document.getElementById("partirFecha").value;
+  const nota  = document.getElementById("partirNota").value.trim();
+  if (!fecha)     { alert("⚠️ Ingrese la fecha"); return; }
+  if (monto <= 0) { alert("⚠️ Ingrese cuánto vas a partir"); return; }
+  if (!estadoNegocio) { alert("⚠️ Define tu capital primero."); return; }
+  const e = estadoNegocio;
+  if (monto > e.disponible) {
+    if (!confirm(`⚠️ Solo puedes partir ${fmt(e.disponible)} sin tocar el capital.\nSi partes ${fmt(monto)} estarías tocando ${fmt(monto - e.disponible)} del capital o de plata que no hay en caja.\n\n¿Registrarlo de todas formas?`)) return;
+  } else if (!confirm(`✂️ Vas a partir ${fmt(monto)}.\nTe quedarán ${fmt(e.disponible - monto)} disponibles para partir.\n\n¿Confirmar?`)) return;
+  try {
+    await addDoc(collection(db, "Particiones"), { fecha, monto, nota, creadoEn: new Date().toISOString() });
+    ["partirMonto","partirNota"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("partirFecha").value = hoy();
+    calcularPreviewParticion();
+  } catch(e) { alert("❌ Error: " + e.message); }
+};
+
+window.eliminarParticion = async function(id) {
+  if (!esAdmin || !confirm("⚠️ ¿Eliminar esta partición? La plata vuelve a contar en la caja.")) return;
+  try { await deleteDoc(doc(db, "Particiones", id)); }
+  catch(e) { alert("❌ " + e.message); }
+};
+
+function renderParticiones() {
+  const cont = document.getElementById("listaParticiones"); if(!cont) return;
+  if (!particionesGlobal.length) { cont.innerHTML = '<p class="empty-txt">Aún no has partido ganancias.</p>'; return; }
+  cont.innerHTML = particionesGlobal.map(p => `
+    <div class="mov-deuda">
+      <span>${p.fecha} · ✂️ ${p.nota ? esc(p.nota) : "Partición"}</span>
+      <span style="display:flex;gap:10px;align-items:center">
+        <strong>${fmt(p.monto)}</strong>
+        <button class="btn-outline btn-sm" onclick="eliminarParticion('${p.id}')">🗑️</button>
+      </span>
+    </div>`).join("");
 }
 
 // ===== DEUDORES =====
@@ -1331,7 +1513,15 @@ function setText(id,val) { const e=document.getElementById(id); if(e) e.textCont
 window.addEventListener("DOMContentLoaded", () => {
   aplicarFormateo("ventaPrecio", "ventaPrecioValue");
   aplicarFormateo("gastoMonto",  "gastoMontoValue");
-  ["capitalInput","deudaMonto","movDeudaMonto","notaApertura","notaCierre"].forEach(id => aplicarFormateo(id, ""));
+  // Montos de socios: las filas se crean dinámicamente, así que se formatean por delegación
+  document.getElementById("sociosEditor")?.addEventListener("input", e => {
+    if (!e.target.classList.contains("socio-monto")) return;
+    const n = parseMonto(e.target.value);
+    e.target.value = n ? n.toLocaleString("es-CO") : "";
+    totalSociosEditor();
+  });
+  ["deudaMonto","movDeudaMonto","notaApertura","notaCierre","partirMonto"].forEach(id => aplicarFormateo(id, ""));
+  document.getElementById("partirMonto")?.addEventListener("input", calcularPreviewParticion);
   document.getElementById("notaApertura")?.addEventListener("input", calcularDiferenciaNota);
   document.getElementById("notaCierre")?.addEventListener("input", calcularDiferenciaNota);
   // Formateo precio unitario compra contable

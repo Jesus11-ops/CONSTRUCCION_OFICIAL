@@ -211,6 +211,23 @@ textarea { resize: vertical; font-family: inherit; }
 .msg-estado.ok   { background: #eafaf1; border-color: var(--verde); color: #1e6b3f; }
 .msg-estado.mal  { background: #fdecea; border-color: var(--rojo); color: #922b21; }
 .msg-estado.info { background: #eaf0fb; border-color: var(--azul); color: #1a5276; }
+.socio-fila { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+.socio-fila button { width: auto; }
+@media (max-width: 600px) { .socio-fila { grid-template-columns: 1fr auto; } .socio-fila .socio-monto { grid-column: 1; } .socio-fila button { grid-row: 1 / span 2; grid-column: 2; } }
+.sub-titulo {font-size: 0.92rem; font-weight: 800; color: var(--negro); margin: 18px 0 10px; }
+.sub-titulo:first-child { margin-top: 0; }
+.estado-tabla { border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+.estado-fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 14px; border-bottom: 1px solid #f1f5f9; }
+.estado-fila:last-child { border-bottom: none; }
+.estado-lbl { font-size: 0.9rem; font-weight: 600; }
+.estado-det { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+.estado-val { font-size: 0.95rem; font-weight: 800; white-space: nowrap; }
+.estado-fila.total { background: #f8f9fb; }
+.estado-fila.total .estado-lbl, .estado-fila.total .estado-val { font-weight: 900; }
+.estado-fila.pos { background: #eafaf1; } .estado-fila.pos .estado-val { color: var(--verde); }
+.estado-fila.neg .estado-val { color: var(--rojo); }
+.estado-fila.neg.total, .estado-fila.neg:last-child { background: #fdecea; }
+.estado-sep { padding: 7px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); background: #f8f9fb; border-bottom: 1px solid #f1f5f9; }
 .reg-head-left h4  { font-size: 0.97rem; font-weight: 800; }
 .reg-head-left p   { font-size: 0.75rem; opacity: 0.85; margin-top: 2px; }
 .reg-monto { font-size: 1.05rem; font-weight: 900; background: rgba(255,255,255,0.2); padding: 6px 12px; border-radius: 6px; white-space: nowrap; }
