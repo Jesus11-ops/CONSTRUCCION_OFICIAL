@@ -571,6 +571,92 @@ async function anotarFiado(cliente, fecha, monto, nota, ventaId) {
   }
 }
 
+// ── Anotar lo que se llevó (convierte una deuda de material en fiado con ventas registradas) ──
+function filaLlevoHtml() {
+  return `<div class="llevo-fila">
+    <select class="llevo-prod">
+      <option value="">— Producto —</option>
+      ${productosGlobal.map(p => `<option value="${p.id}">${esc(p.nombre)} (Stock: ${p.stock||0} ${esc(p.unidad)})</option>`).join("")}
+    </select>
+    <input type="number" class="llevo-cant" placeholder="Cantidad" min="0.01" step="0.01">
+    <input type="text" class="llevo-precio" placeholder="Precio c/u" inputmode="numeric">
+    <span class="llevo-sub">$0</span>
+    <button class="btn-rojo btn-sm" title="Quitar" onclick="this.closest('.llevo-fila').remove(); calcularLlevo()">🗑️</button>
+  </div>`;
+}
+
+function leerFilasLlevo() {
+  return [...document.querySelectorAll("#llevoItems .llevo-fila")].map(f => {
+    const prod     = productosGlobal.find(p => p.id === f.querySelector(".llevo-prod").value);
+    const cantidad = parseFloat(f.querySelector(".llevo-cant").value) || 0;
+    const precio   = parseMonto(f.querySelector(".llevo-precio").value);
+    return { fila: f, prod, cantidad, precio, total: cantidad * precio };
+  });
+}
+
+window.agregarFilaLlevo = function() {
+  document.getElementById("llevoItems").insertAdjacentHTML("beforeend", filaLlevoHtml());
+};
+
+window.abrirLlevo = function(id) {
+  const d = deudoresGlobal.find(x => x.id === id); if(!d) return;
+  document.getElementById("llevoDeudaId").value = id;
+  setText("llevoTitulo", `📦 Lo que se llevó ${d.nombre}`);
+  setText("llevoDebe", fmt(d.monto));
+  document.getElementById("llevoItems").innerHTML = filaLlevoHtml();
+  calcularLlevo();
+  document.getElementById("modalLlevo").style.display = "flex";
+};
+
+window.calcularLlevo = function() {
+  const d = deudoresGlobal.find(x => x.id === document.getElementById("llevoDeudaId").value); if(!d) return;
+  const filas = leerFilasLlevo();
+  filas.forEach(r => r.fila.querySelector(".llevo-sub").textContent = fmt(r.total));
+  const total = filas.reduce((s,r) => s + r.total, 0);
+  setText("llevoTotal", fmt(total));
+  const aviso = document.getElementById("llevoAviso");
+  const dif = total - (d.monto||0);
+  if (!total)        aviso.innerHTML = "";
+  else if (dif === 0) aviso.innerHTML = `<div class="msg-estado ok">✅ Cuadra exacto con lo que debe.</div>`;
+  else if (dif > 0)   aviso.innerHTML = `<div class="msg-estado info">💡 Lo que se llevó suma ${fmt(dif)} más de lo que debe ahora. Se anotará que <strong>ya abonó ${fmt(dif)}</strong> y esa plata se cuenta en la caja.</div>`;
+  else                aviso.innerHTML = `<div class="msg-estado mal">⚠️ Faltan ${fmt(-dif)} para llegar a lo que debe. Agrega el producto que falta o ajusta los precios.</div>`;
+};
+
+window.guardarLlevo = async function() {
+  const d = deudoresGlobal.find(x => x.id === document.getElementById("llevoDeudaId").value); if(!d) return;
+  const filas = leerFilasLlevo().filter(r => r.prod || r.cantidad || r.precio);
+  if (!filas.length) { alert("⚠️ Agrega al menos un producto"); return; }
+  for (const r of filas) {
+    if (!r.prod)         { alert("⚠️ Falta escoger un producto"); return; }
+    if (r.cantidad <= 0) { alert(`⚠️ Falta la cantidad de ${r.prod.nombre}`); return; }
+    if (r.precio <= 0)   { alert(`⚠️ Falta el precio de ${r.prod.nombre}`); return; }
+  }
+  const total = filas.reduce((s,r) => s + r.total, 0);
+  const dif = total - (d.monto||0);
+  if (dif < 0) { alert(`⚠️ Lo que se llevó (${fmt(total)}) no alcanza a lo que debe (${fmt(d.monto)}). Faltan ${fmt(-dif)}: agrega el producto que falta o ajusta los precios.`); return; }
+
+  const sinStock = filas.filter(r => r.prod.tipoStock === "contable" && r.cantidad > (r.prod.stock||0));
+  if (sinStock.length && !confirm(`⚠️ No alcanza el stock de: ${sinStock.map(r => `${r.prod.nombre} (hay ${r.prod.stock||0})`).join(", ")}.\n¿Registrar de todas formas?`)) return;
+  if (!confirm(`📦 Se registrarán ${filas.length} producto(s) como venta fiada a ${d.nombre} por ${fmt(total)} y saldrán del inventario.` +
+    (dif > 0 ? `\nSe anotará que ya abonó ${fmt(dif)}.` : "") + `\n\n¿Confirmar?`)) return;
+
+  try {
+    const movs = [];
+    for (const r of filas) {
+      const { id: ventaId } = await registrarVentaDoc(r.prod, {
+        fecha: d.fecha, cliente: d.nombre, cantidad: r.cantidad, precio: r.precio,
+        observacion: "Fiado anotado desde Deudas", fiado: true
+      });
+      movs.push({ fecha: d.fecha, tipo: "detalle", monto: r.total, nota: `${r.cantidad} ${r.prod.unidad} de ${r.prod.nombre}`, ventaId });
+    }
+    if (dif > 0) movs.push({ fecha: hoy(), tipo: "abono", monto: dif, nota: "Abonado antes de anotar lo que se llevó" });
+    // El saldo no cambia: solo queda claro qué se llevó y la deuda pasa a ser fiado de venta
+    await updateDoc(doc(db, "Deudores", d.id), { tipo: "venta", movimientos: [...(d.movimientos || []), ...movs] });
+    cerrarModal("modalLlevo");
+    alert(`✅ Listo. Lo que se llevó ${d.nombre} salió del inventario y su deuda de ${fmt(d.monto)} quedó como fiado.`);
+  } catch(e) { alert("❌ Error: " + e.message); }
+};
+
 // Si se elimina una venta fiada, se le quita ese valor a la deuda del cliente
 async function quitarFiado(ventaId) {
   const d = deudoresGlobal.find(x => (x.movimientos || []).some(m => m.ventaId === ventaId));
@@ -613,11 +699,12 @@ function renderDeudores() {
     const dias = diasDesde(d.fecha);
     const nivel = dias > 30 ? "gasto-h" : "cobro-h";
     const diasTxt = dias === 0 ? "desde hoy" : dias === 1 ? "1 día debiendo" : `${dias} días debiendo`;
-    const lblTipo = { inicial: "📌 Deuda inicial", aumento: "➕ Aumentó", abono: "➖ Abonó" };
+    const lblTipo = { inicial: "📌 Deuda inicial", aumento: "➕ Aumentó", abono: "➖ Abonó", detalle: "📦 Se llevó" };
+    const signo   = { abono: "−", detalle: "" };
     const movs = (d.movimientos || []).slice().reverse().map(m => `
       <div class="mov-deuda ${m.tipo}">
         <span>${m.fecha} · ${lblTipo[m.tipo] || m.tipo}${m.nota ? " — " + esc(m.nota) : ""}</span>
-        <strong>${m.tipo === "abono" ? "−" : "+"}${fmt(m.monto)}</strong>
+        <strong>${signo[m.tipo] ?? "+"}${fmt(m.monto)}</strong>
       </div>`).join("");
     return `
     <div class="reg-card">
@@ -629,8 +716,9 @@ function renderDeudores() {
         <div class="reg-monto">${fmt(d.monto)}</div>
       </div>
       <div class="reg-body" style="flex-direction:column">${movs}</div>
-      ${!d.tipo ? `<div class="aviso-tipo">❓ Esta deuda es de antes. Se está contando como <strong>material dentro de la mercancía</strong>. Si fue plata prestada o la venta sí está registrada, cámbiale el tipo:</div>` : ""}
+      ${deudaEnMercancia(d) ? `<div class="aviso-tipo">📦 Esta deuda es de material que <strong>todavía está contado en la mercancía</strong>. Toca <strong>“📦 Anotar lo que se llevó”</strong> para sacarlo del inventario y dejar la cuenta exacta. Si fue plata prestada o la venta ya está registrada en Ventas, cámbiale el tipo en el selector.</div>` : ""}
       <div class="reg-actions" style="flex-wrap:wrap">
+        ${deudaEnMercancia(d) ? `<button class="btn-verde btn-sm" onclick="abrirLlevo('${d.id}')">📦 Anotar lo que se llevó</button>` : ""}
         <select class="select-tipo-deuda" onchange="cambiarTipoDeuda('${d.id}', this.value)" title="Tipo de deuda">
           ${Object.entries(TIPOS_DEUDA).map(([k,v]) => `<option value="${k}" ${tipoDeuda(d) === k ? "selected" : ""}>${v}</option>`).join("")}
         </select>
@@ -638,6 +726,10 @@ function renderDeudores() {
         <button class="btn-primary btn-sm" onclick="abrirMovDeuda('${d.id}','abono')">➖ Abonó</button>
         <button class="btn-verde btn-sm" onclick="marcarDeudaPagada('${d.id}')">✅ Pagó todo</button>
       </div>
+      <small class="ayuda" style="padding:0 16px 10px;background:#f8f9fb">
+        ${deudaEnMercancia(d) ? "📦 Anotar lo que se llevó: sacar del inventario lo que se llevó · " : ""}🔽 Tipo: de dónde es esta deuda ·
+        ➕ Aumentar: le prestaste más plata · ➖ Abonó: pagó una parte (entra a caja) · ✅ Pagó todo: queda a paz y salvo y sale de la lista
+      </small>
     </div>`;
   }).join("");
 }
@@ -914,7 +1006,8 @@ function renderProductos() {
       <div class="prod-footer">
         <button class="btn-outline btn-sm" onclick="abrirEditarProducto('${p.id}')">✏️ Editar</button>
         <button class="btn-rojo btn-sm" onclick="eliminarProducto('${p.id}')">🗑️ Eliminar</button>
-      </div>` : ""}
+      </div>
+      <small class="ayuda" style="padding:0 16px 10px;background:#f8f9fb">✏️ Editar: cambiar nombre o alerta, o corregir el stock después de contar · 🗑️ Eliminar: borra el producto</small>` : ""}
     </div>`;
   }).join("");
 }
@@ -1006,6 +1099,17 @@ window.guardarVenta = async function() {
     if (!confirm(`⚠️ El stock actual es ${prod.stock} ${prod.unidad}. ¿Deseas registrar la venta de todas formas?`)) return;
   }
 
+  try {
+    const { id: ventaId, total } = await registrarVentaDoc(prod, { fecha, cliente, cantidad, precio, observacion, fiado });
+    if (fiado) await anotarFiado(cliente, fecha, total, `${cantidad} ${prod.unidad} de ${prod.nombre}`, ventaId);
+
+    alert("✅ Venta registrada\n" + prod.nombre + " · " + fmt(total) + (fiado ? `\n🧾 Fiado: se anotó la deuda de ${cliente}` : ""));
+    limpiarFormVenta();
+  } catch(e) { alert("❌ Error: "+e.message); }
+};
+
+// Guarda la venta y descuenta el stock. No toca deudas: eso lo decide quien la llama.
+async function registrarVentaDoc(prod, { fecha, cliente, cantidad, precio, observacion, fiado }) {
   const total = cantidad * precio;
   // Granel (gravilla, arena): NO tiene costo por unidad.
   // La ganancia real se ve en el balance del período (ventas granel - compras granel).
@@ -1014,23 +1118,20 @@ window.guardarVenta = async function() {
   const costoVenta    = esGranel ? 0 : cantidad * (prod.costoUnitario||0);
   const gananciaVenta = esGranel ? 0 : total - costoVenta; // granel: ganancia = 0 aquí, se calcula en el balance
 
-  try {
-    const ventaRef = await addDoc(collection(db,"Ventas"), {
-      fecha, diaSemana: getDia(fecha), cliente, productoId: prodId,
-      productoNombre: prod.nombre, productoUnidad: prod.unidad, tipoStock: prod.tipoStock,
-      cantidad, precioUnitario: precio, total, costoVenta, gananciaVenta,
-      observacion, estado: fiado ? "fiado" : "pagado", fiado, creadoEn: new Date().toISOString()
-    });
-    if (fiado) await anotarFiado(cliente, fecha, total, `${cantidad} ${prod.unidad} de ${prod.nombre}`, ventaRef.id);
+  const ventaRef = await addDoc(collection(db,"Ventas"), {
+    fecha, diaSemana: getDia(fecha), cliente, productoId: prod.id,
+    productoNombre: prod.nombre, productoUnidad: prod.unidad, tipoStock: prod.tipoStock,
+    cantidad, precioUnitario: precio, total, costoVenta, gananciaVenta,
+    observacion, estado: fiado ? "fiado" : "pagado", fiado, creadoEn: new Date().toISOString()
+  });
 
-    // Reducir stock
-    const nuevoStock = Math.max(0, (prod.stock||0) - cantidad);
-    await updateDoc(doc(db,"Productos",prodId), { stock: nuevoStock });
+  // Reducir stock (se actualiza también en memoria por si el mismo producto viene dos veces seguidas)
+  const nuevoStock = Math.max(0, (prod.stock||0) - cantidad);
+  await updateDoc(doc(db,"Productos",prod.id), { stock: nuevoStock });
+  prod.stock = nuevoStock;
 
-    alert("✅ Venta registrada\n" + prod.nombre + " · " + fmt(total) + (fiado ? `\n🧾 Fiado: se anotó la deuda de ${cliente}` : ""));
-    limpiarFormVenta();
-  } catch(e) { alert("❌ Error: "+e.message); }
-};
+  return { id: ventaRef.id, total };
+}
 
 function limpiarFormVenta() {
   ["ventaCliente","ventaObservacion"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
@@ -1072,7 +1173,7 @@ function renderVentas(lista) {
       ${esAdmin?`<div class="reg-actions">
         <button class="btn-outline btn-sm" onclick="abrirEditarVenta('${v.id}')">✏️ Editar</button>
         <button class="btn-rojo btn-sm" onclick="eliminarVenta('${v.id}','${v.productoId}',${v.cantidad||0})">🗑️ Eliminar</button>
-        <button class="btn-naranja btn-sm" onclick="convertirACuentaCobrar('${v.id}')">📋 Cuenta por cobrar</button>
+        ${v.fiado ? "" : `<button class="btn-naranja btn-sm" onclick="pasarAFiado('${v.id}')">🧾 Pasar a fiado</button>`}
       </div>`:""}
     </div>`).join("");
 }
@@ -1128,6 +1229,18 @@ window.eliminarVenta = async function(id, prodId, cantidad) {
       if (prod) await updateDoc(doc(db,"Productos",prodId), { stock: (prod.stock||0)+cantidad });
     }
     alert("✅ Venta eliminada y stock restaurado");
+  } catch(e) { alert("❌ "+e.message); }
+};
+
+// Una venta registrada de contado que al final quedó debiendo
+window.pasarAFiado = async function(ventaId) {
+  const v = ventasGlobal.find(x=>x.id===ventaId); if(!v) return;
+  const cliente = (prompt("👤 ¿Quién quedó debiendo esta venta? (escríbelo igual que en sus otros fiados)", v.cliente||"") || "").trim();
+  if (!cliente) return;
+  if (!confirm(`🧾 La venta de ${v.productoNombre} por ${fmt(v.total)} pasará a fiado de ${cliente}.\nSe sumará a su deuda y esa plata dejará de contarse en la caja hasta que pague.\n\n¿Confirmar?`)) return;
+  try {
+    await updateDoc(doc(db,"Ventas",ventaId), { fiado: true, estado: "fiado", cliente });
+    await anotarFiado(cliente, v.fecha, v.total, `${v.cantidad} ${v.productoUnidad||""} de ${v.productoNombre}`, ventaId);
   } catch(e) { alert("❌ "+e.message); }
 };
 
@@ -1585,6 +1698,16 @@ window.addEventListener("DOMContentLoaded", () => {
     e.target.value = n ? n.toLocaleString("es-CO") : "";
     totalSociosEditor();
   });
+  // Filas de "lo que se llevó": también se crean dinámicamente
+  const llevo = document.getElementById("llevoItems");
+  llevo?.addEventListener("input", e => {
+    if (e.target.classList.contains("llevo-precio")) {
+      const n = parseMonto(e.target.value);
+      e.target.value = n ? n.toLocaleString("es-CO") : "";
+    }
+    calcularLlevo();
+  });
+  llevo?.addEventListener("change", calcularLlevo);
   ["deudaMonto","movDeudaMonto","notaApertura","notaCierre","partirMonto"].forEach(id => aplicarFormateo(id, ""));
   document.getElementById("partirMonto")?.addEventListener("input", calcularPreviewParticion);
   document.getElementById("notaApertura")?.addEventListener("input", calcularDiferenciaNota);

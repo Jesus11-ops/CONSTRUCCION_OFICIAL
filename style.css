@@ -207,6 +207,19 @@ button { cursor: pointer; font-weight: 700; border: none; border-radius: 8px; pa
 .tag-deuda { font-size: 0.7rem; font-weight: 700; background: rgba(255,255,255,0.25); border: 1px solid rgba(255,255,255,0.4); border-radius: 10px; padding: 2px 8px; margin-left: 4px; white-space: nowrap; }
 .aviso-tipo { margin: 0 16px 8px; padding: 8px 12px; background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; font-size: 0.8rem; color: #7c5e00; }
 .select-tipo-deuda { width: auto; padding: 6px 8px; font-size: 0.8rem; }
+.llevo-fila { display: grid; grid-template-columns: 2fr 1fr 1fr auto auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.llevo-fila button { width: auto; }
+.llevo-sub { font-weight: 800; font-size: 0.85rem; white-space: nowrap; min-width: 80px; text-align: right; }
+.mov-deuda.detalle { color: var(--muted); }
+@media (max-width: 600px) { .llevo-fila { grid-template-columns: 1fr 1fr; } .llevo-fila .llevo-prod { grid-column: 1 / -1; } }
+/* ===== AYUDAS ===== */
+.ayuda { display: block; font-size: 0.76rem; color: var(--muted); margin-top: 3px; line-height: 1.45; font-weight: 400; }
+.guia { background: #eef6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 16px; font-size: 0.85rem; color: #1a3a5c; margin-bottom: 16px; line-height: 1.55; }
+.guia.antes { background: #fff8e1; border-color: #ffe082; color: #7c5e00; }
+.guia ol { margin: 6px 0 0 20px; }
+.guia li { margin-bottom: 3px; }
+details.guia summary { cursor: pointer; font-weight: 800; }
+details.guia[open] summary { margin-bottom: 6px; }
 .nota-texto { font-size: 0.9rem; margin-top: 4px; white-space: pre-wrap; line-height: 1.5; }
 textarea { resize: vertical; font-family: inherit; }
 .msg-estado { padding: 10px 14px; border-radius: 8px; margin-bottom: 8px; font-size: 0.88rem; line-height: 1.45; border-left: 4px solid; }

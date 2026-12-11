@@ -43,6 +43,20 @@
   <!-- ========== SECCIÓN: RESUMEN ========== -->
   <section id="sec-resumen" class="seccion">
 
+    <!-- Guía rápida -->
+    <details class="guia" style="margin-bottom:16px">
+      <summary>📘 ¿Cómo se usa esta página? (toca aquí para ver la guía)</summary>
+      <ol>
+        <li><strong>Una sola vez:</strong> pon los socios y lo que aportó cada uno en <strong>🏦 Capital del Negocio</strong> (más abajo).</li>
+        <li><strong>Cuando llega mercancía:</strong> regístrala en <strong>🛒 Compras</strong>. Así entra al inventario con su costo.</li>
+        <li><strong>Cada venta:</strong> regístrala en <strong>💰 Ventas</strong>. Si no pagó, marca <strong>🧾 Fiado</strong> y la deuda se anota sola.</li>
+        <li><strong>Cuando alguien abona o paga:</strong> ve a <strong>📒 Deudas y Notas</strong> y toca <strong>➖ Abonó</strong> o <strong>✅ Pagó todo</strong>.</li>
+        <li><strong>Gastos del local</strong> (flete, arriendo, luz…): en <strong>💸 Gastos</strong>.</li>
+        <li><strong>Para saber cómo vas:</strong> mira <strong>🧭 ¿Cómo voy?</strong> aquí abajo. Para repartir ganancias usa <strong>✂️ Partir ganancias</strong>.</li>
+      </ol>
+      <p style="margin-top:8px">💡 Si algo no se registra, los números no van a ser reales. Mientras más al día esté todo, más exacta es la cuenta.</p>
+    </details>
+
     <!-- Filtro de fechas -->
     <div class="filtro-fechas card">
       <div class="filtro-inner">
@@ -58,6 +72,7 @@
         <button class="btn-filtrar outline" onclick="filtroMesActual()">Este mes</button>
         <span id="gananciaHoyBadge" class="badge-hoy" style="margin-left:auto">—</span>
       </div>
+      <small class="ayuda">Escoge las fechas y toca <strong>Aplicar filtro</strong> para ver ventas, compras y gastos solo de ese tiempo. <strong>Este mes</strong> vuelve al mes actual. A la derecha ves cuánto llevas ganado <strong>hoy</strong>.</small>
     </div>
 
     <!-- Tarjetas resumen -->
@@ -87,12 +102,13 @@
         <div class="res-sub">Ventas − Compras − Gastos</div>
       </div>
     </div>
+    <small class="ayuda" style="margin:-8px 0 16px">☝️ Estas 4 tarjetas son <strong>solo de las fechas del filtro</strong>. Para ver cómo va el negocio en total, mira <strong>🧭 ¿Cómo voy?</strong>.</small>
 
     <!-- Capital y stock -->
     <div class="dos-columnas">
       <div class="card">
         <h3 class="card-titulo">💼 Capital Invertido en Stock</h3>
-        <p class="capital-nota">Valor de todos los productos que aún no has vendido (costo de compra)</p>
+        <p class="capital-nota">Lo que vale toda la mercancía que hay en bodega, a lo que te costó. Sube cuando compras y baja cuando vendes.</p>
         <div class="capital-valor" id="capitalStock">$0</div>
         <div class="capital-sub" id="capitalSub">Calculado sobre inventario actual</div>
       </div>
@@ -103,6 +119,7 @@
         <div class="capital-sub" id="capitalNegocioSub">Sin definir</div>
         <div id="listaSocios" style="margin-top:10px"></div>
         <div id="capitalEditor" style="display:none;margin-top:12px">
+          <small class="ayuda" style="margin-bottom:8px">Escribe el nombre de cada socio y cuánta plata metió al negocio. El capital es la suma de todos. Si entra un socio nuevo toca <strong>➕ Agregar socio</strong>; si un socio mete más plata, súbele su aporte aquí.</small>
           <div id="sociosEditor"></div>
           <button class="btn-outline btn-sm" style="margin-top:8px" onclick="agregarFilaSocio()">➕ Agregar socio</button>
           <div class="estado-fila total" style="margin-top:10px;border-radius:8px">
@@ -115,24 +132,34 @@
           </div>
         </div>
         <button class="btn-outline btn-sm" id="btnEditarCapital" style="margin-top:12px;display:none" onclick="toggleEditorCapital(true)">✏️ Editar socios y capital</button>
+        <small class="ayuda">Toca para agregar socios o cambiar lo que aportó cada uno.</small>
       </div>
     </div>
 
     <!-- ¿Cómo voy? -->
     <div class="card" style="margin-top:16px">
       <h3 class="card-titulo">🧭 ¿Cómo voy?</h3>
+      <p class="capital-nota">Se calcula solo con todo lo que registras. Te dice en palabras si vas ganando o perdiendo y de dónde sale cada número.</p>
       <div id="mensajesEstado"><p class="empty-txt">Calculando...</p></div>
     </div>
 
     <!-- Partir ganancias (solo admin) -->
     <div class="card" id="cardPartir" style="margin-top:16px;display:none">
       <h3 class="card-titulo">✂️ Partir ganancias</h3>
-      <p class="capital-nota">Aquí ves cuánto puedes sacar <strong>sin tocar el capital</strong>. Lo que partas se descuenta de la caja y de la ganancia.</p>
+      <p class="capital-nota">Aquí ves cuánto pueden sacar <strong>sin tocar el capital</strong>. Lo que partan se descuenta de la caja y de la ganancia.</p>
+      <div class="guia antes">
+        <strong>⚠️ Antes de partir, revisa:</strong>
+        <ol>
+          <li>Que el capital de los socios esté puesto (tarjeta 🏦 Capital del Negocio).</li>
+          <li>Que todas las ventas, compras, gastos, abonos y fiados estén registrados. Si falta algo, el número de abajo no es real.</li>
+        </ol>
+      </div>
       <div id="partirResumen"></div>
       <div class="grid-form" style="margin-top:16px">
         <div class="form-group">
           <label>💵 ¿Cuánto vas a partir?</label>
           <input type="text" id="partirMonto" placeholder="Ej: 500.000" inputmode="numeric">
+          <small class="ayuda">Mientras escribes, abajo te dice cuánto te queda y cuánto le toca a cada socio.</small>
         </div>
         <div class="form-group">
           <label>📅 Fecha</label>
@@ -141,11 +168,13 @@
         <div class="form-group full-col">
           <label>👤 Para quién / detalle (opcional)</label>
           <input type="text" id="partirNota" placeholder="Ej: Para mí 50%, para mi socio 50%">
+          <small class="ayuda">Una nota para acordarte a quién se le dio la plata.</small>
         </div>
         <div class="full-col" id="partirPreview"></div>
       </div>
       <div class="form-actions">
         <button class="btn-verde" onclick="guardarParticion()">✂️ Registrar partición</button>
+        <small class="ayuda" style="align-self:center">Guarda lo que sacaron. Se descuenta de la caja. Si te equivocas, bórrala con 🗑️ en el historial.</small>
       </div>
       <h4 class="sub-titulo">📜 Particiones hechas</h4>
       <div id="listaParticiones"><p class="empty-txt">Aún no has partido ganancias.</p></div>
@@ -154,7 +183,7 @@
     <!-- Caja vs Capital -->
     <div class="card" style="margin-top:16px">
       <h3 class="card-titulo">🏦 Caja & Capital — ¿De dónde sale la plata?</h3>
-      <p style="font-size:0.84rem;color:#6b7c93;margin-bottom:14px">Seguimiento de cuánto tienes en caja (de ventas) y cuánto capital externo has invertido en el período.</p>
+      <p style="font-size:0.84rem;color:#6b7c93;margin-bottom:14px">De dónde salió la plata de las compras y gastos <strong>en las fechas del filtro</strong>: de la caja (lo vendido) o de plata nueva de los socios. Para ver la plata real que hay en caja, mira <strong>🧭 ¿Cómo voy?</strong>.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
         <div class="mini-stat" style="background:#eafaf1;border-radius:10px;padding:14px;border-left:4px solid #27ae60">
           <div style="font-size:0.8rem;font-weight:600;color:#1e8449;margin-bottom:4px">💰 CAJA (de ventas)</div>
@@ -183,6 +212,7 @@
     <!-- Top productos vendidos -->
     <div class="card" style="margin-top:16px">
       <h3 class="card-titulo">🏆 Productos más vendidos (período seleccionado)</h3>
+      <p class="capital-nota">Los 6 productos que más plata dejaron en las fechas del filtro, con lo que se ganó en cada uno.</p>
       <div id="topProductos"><p class="empty-txt">Sin datos en el período.</p></div>
     </div>
 
@@ -194,6 +224,7 @@
     <!-- Formulario nuevo producto (solo admin) -->
     <div class="card form-card" id="formNuevoProducto" style="display:none">
       <h2 class="form-titulo">➕ Nuevo Producto</h2>
+      <small class="ayuda" style="margin:-10px 0 14px">Crea aquí un producto que todavía no existe. Se crea con stock en 0: para que tenga cantidad, después regístralo en <strong>🛒 Compras</strong>.</small>
       <div class="grid-form">
         <div class="form-group">
           <label>📦 Nombre del producto</label>
@@ -235,10 +266,12 @@
             <option value="contable">Contable (con cantidad exacta)</option>
             <option value="granel">A granel (cantidad aproximada)</option>
           </select>
+          <small class="ayuda"><strong>Contable:</strong> se cuenta por unidades exactas (bultos, varillas, codos). <strong>A granel:</strong> no se cuenta exacto (gravilla, arena por volco).</small>
         </div>
         <div class="form-group">
           <label>📉 Stock mínimo (alerta)</label>
           <input type="number" id="prodStockMin" placeholder="Ej: 5" min="0" value="0">
+          <small class="ayuda">Cuando quede esta cantidad o menos, el producto sale marcado como “⚠️ Bajo”.</small>
         </div>
         <div class="form-group">
           <label>📝 Descripción (opcional)</label>
@@ -250,6 +283,16 @@
         <button class="btn-outline" onclick="cancelarNuevoProducto()">Cancelar</button>
       </div>
     </div>
+
+    <details class="guia antes">
+      <summary>📋 ¿Vas a contar la bodega? Sigue este orden (toca aquí)</summary>
+      <ol>
+        <li><strong>Primero los fiados:</strong> en <strong>📒 Deudas y Notas</strong>, en cada deuda de 📦 Material toca <strong>“📦 Anotar lo que se llevó”</strong>. Si alguien se llevó algo fiado y no está anotado, regístralo en <strong>💰 Ventas → 🧾 Fiado</strong>.</li>
+        <li><strong>Después cuenta</strong> físicamente cuánto hay de cada producto.</li>
+        <li><strong>Corrige</strong> los que no cuadren: toca <strong>✏️ Editar</strong> en el producto y escribe el número real en <strong>“Ajuste manual de stock”</strong>.</li>
+      </ol>
+      <p style="margin-top:6px">⚠️ Si cuentas antes de anotar los fiados, el material se descuenta <strong>dos veces</strong>. Lo que falte y nadie deba (perdido, dañado) no es fiado: solo corrígelo con el ajuste.</p>
+    </details>
 
     <!-- Barra de acciones inventario -->
     <div class="inv-toolbar">
@@ -270,6 +313,7 @@
       </div>
       <button class="btn-primary" id="btnNuevoProducto" style="display:none" onclick="mostrarFormProducto()">➕ Nuevo Producto</button>
     </div>
+    <small class="ayuda" style="margin:-8px 0 14px">Busca por nombre o filtra por categoría. Cada tarjeta muestra cuánto hay, lo que costó cada unidad y cuánta plata hay metida en ese producto.</small>
 
     <div id="listaProductos" class="productos-grid">
       <p class="empty-txt">Cargando inventario...</p>
@@ -283,14 +327,16 @@
     <!-- Formulario venta -->
     <div class="card form-card">
       <h2 class="form-titulo">💰 Registrar Venta</h2>
+      <small class="ayuda" style="margin:-10px 0 14px">Cada producto que vendas se registra aquí: sale del inventario y se calcula la ganancia. ⚠️ <strong>Antes:</strong> el producto debe estar en Inventario. Si acaba de llegar mercancía, regístrala primero en <strong>🛒 Compras</strong>. Si es una factura de varios productos, registra uno por uno con el mismo cliente.</small>
       <div class="grid-form">
         <div class="form-group">
           <label>📅 Fecha</label>
           <input type="date" id="ventaFecha">
         </div>
         <div class="form-group">
-          <label>👤 Cliente (opcional)</label>
+          <label>👤 Cliente (obligatorio si es fiado)</label>
           <input type="text" id="ventaCliente" placeholder="Nombre del cliente">
+          <small class="ayuda">Si es fiado, escribe el nombre <strong>siempre igual</strong> para que todo se sume a la misma deuda.</small>
         </div>
         <div class="form-group full-col">
           <label>💳 Forma de pago</label>
@@ -310,16 +356,18 @@
           <label>🔢 Cantidad vendida</label>
           <input type="number" id="ventaCantidad" placeholder="0" min="0.01" step="0.01" oninput="calcularTotalVenta()">
           <small id="ventaStockInfo" class="stock-info"></small>
+          <small class="ayuda">Cuántas unidades se llevó. Se descuentan solas del inventario.</small>
         </div>
         <div class="form-group">
           <label>💵 Precio de venta (por unidad)</label>
           <input type="text" id="ventaPrecio" placeholder="Precio flexible" inputmode="numeric" oninput="calcularTotalVenta()">
           <input type="hidden" id="ventaPrecioValue">
-          <small class="stock-info">Puedes ajustar el precio libremente en cada venta</small>
+          <small class="ayuda">El precio de <strong>cada unidad</strong>. Puedes cambiarlo en cada venta.</small>
         </div>
         <div class="form-group">
           <label>💰 Total de la venta</label>
           <div class="total-preview" id="ventaTotal">$0</div>
+          <small class="ayuda">Se calcula solo: cantidad × precio.</small>
         </div>
         <div class="form-group full-col">
           <label>📝 Observación (opcional)</label>
@@ -333,7 +381,10 @@
 
     <!-- Lista ventas -->
     <div class="lista-header">
-      <h2>📋 Historial de Ventas</h2>
+      <div>
+        <h2>📋 Historial de Ventas</h2>
+        <small class="ayuda">✏️ Editar: cambiar cliente o precio · 🗑️ Eliminar: borra la venta y devuelve el material a la bodega · 🧾 Pasar a fiado: si al final no pagó</small>
+      </div>
       <div class="lista-filtros">
         <input type="date" id="ventaFiltroDesde">
         <input type="date" id="ventaFiltroHasta">
@@ -351,6 +402,7 @@
 
     <div class="card form-card" id="formCompraAdmin" style="display:none">
       <h2 class="form-titulo">🛒 Registrar Compra / Entrada de Mercancía</h2>
+      <small class="ayuda" style="margin:-10px 0 14px">Cuando llega mercancía, regístrala aquí: entra al inventario y se guarda lo que costó. ⚠️ <strong>Antes:</strong> el producto debe existir en <strong>📦 Inventario</strong>. Si es nuevo, créalo primero con <strong>➕ Nuevo Producto</strong>.</small>
       <div class="grid-form">
         <div class="form-group">
           <label>📅 Fecha</label>
@@ -434,6 +486,7 @@
             </div>
           </div>
           <small class="stock-info" id="fuenteHint" style="margin-top:6px;display:block;color:#c0392b">⚠️ Selecciona de dónde sale el dinero para esta compra</small>
+          <small class="ayuda"><strong>💰 De Caja:</strong> se pagó con plata de lo vendido. <strong>💼 Capital Externo:</strong> plata nueva que metió un socio (no sale de la caja); acuérdate de sumarla a su aporte en 🏦 Capital del Negocio. <strong>🔀 Mixto:</strong> una parte de cada una.</small>
         </div>
 
         <div class="form-group full-col">
@@ -460,6 +513,7 @@
 
     <div class="card form-card" id="formGastoAdmin" style="display:none">
       <h2 class="form-titulo">💸 Registrar Gasto</h2>
+      <small class="ayuda" style="margin:-10px 0 14px">Todo lo que se paga para que el negocio funcione y no es mercancía: flete, arriendo, luz, agua, sueldos, etc. Baja la ganancia.</small>
       <div class="grid-form">
         <div class="form-group">
           <label>📅 Fecha</label>
@@ -505,6 +559,7 @@
             </label>
           </div>
           <div id="gastoFuenteHint" style="font-size:0.82rem;color:#c0392b;margin-top:4px">⚠️ Selecciona de dónde sale el dinero para este gasto</div>
+          <small class="ayuda"><strong>💰 Caja:</strong> se pagó con plata de lo vendido. <strong>💼 Capital propio:</strong> lo pagó un socio de su bolsillo. <strong>🔀 Mixto:</strong> una parte de cada uno.</small>
         </div>
 
         <!-- BLOQUE MIXTO GASTO -->
@@ -546,6 +601,10 @@
     <!-- Nuevo deudor -->
     <div class="card form-card">
       <h2 class="form-titulo">🧾 Anotar a alguien que debe</h2>
+      <div class="guia antes">
+        <strong>⚠️ Antes de anotar aquí:</strong> si la persona se llevó <strong>material fiado</strong>, no lo anotes aquí: regístralo en <strong>💰 Ventas → 🧾 Fiado</strong>. Así el material sale del inventario y la deuda se anota sola.<br>
+        Este formulario es sobre todo para <strong>💵 plata prestada</strong> de la caja.
+      </div>
       <div class="grid-form">
         <div class="form-group">
           <label>👤 Nombre</label>
@@ -578,7 +637,10 @@
     </div>
 
     <div class="lista-header">
-      <h2>📋 Historial de los que deben</h2>
+      <div>
+        <h2>📋 Historial de los que deben</h2>
+        <small class="ayuda">Ordenados del que más tiempo lleva debiendo al más reciente. Después de 30 días la tarjeta se pone roja.</small>
+      </div>
       <span class="deuda-total" id="deudaTotal">Total: $0</span>
     </div>
     <div id="listaDeudores" class="registros-lista">
@@ -632,6 +694,7 @@
 
     <div class="card">
       <h2 class="form-titulo">📈 Generar Informe</h2>
+      <small class="ayuda" style="margin:-10px 0 14px">Escoge desde y hasta qué fecha. <strong>Ver Informe</strong> lo muestra aquí abajo (ganancia por producto y gastos por categoría). <strong>Exportar Excel</strong> descarga un archivo para guardarlo o imprimirlo.</small>
       <div class="informe-filtros">
         <div class="form-group">
           <label>📅 Fecha inicio</label>
@@ -682,11 +745,13 @@
     <div class="form-group">
       <label>Stock mínimo (alerta)</label>
       <input type="number" id="editProdStockMin" min="0">
+      <small class="ayuda">Con esta cantidad o menos, el producto sale como “⚠️ Bajo”.</small>
     </div>
     <div class="form-group">
       <label>Ajuste manual de stock</label>
       <input type="number" id="editProdStockAjuste" placeholder="Dejar vacío para no cambiar" step="0.01">
-      <small class="stock-info">⚠️ Solo si necesitas corregir el stock manualmente</small>
+      <small class="ayuda">Escribe el número <strong>real</strong> que contaste en la bodega. Déjalo vacío si no quieres cambiarlo.</small>
+      <div class="guia antes" style="margin:6px 0 0">⚠️ <strong>Antes de corregir por conteo:</strong> anota primero los fiados (📒 Deudas → <strong>📦 Anotar lo que se llevó</strong>). Si no, el material se descuenta dos veces.</div>
     </div>
     <div class="form-group">
       <label>Descripción</label>
@@ -738,10 +803,31 @@
     <div class="form-group">
       <label>📝 Detalle (opcional)</label>
       <input type="text" id="movDeudaNota" placeholder="Ej: llevó 2 varillas más">
+      <small class="ayuda">💡 Si volvió a llevar <strong>material</strong>, mejor regístralo en Ventas → Fiado con su mismo nombre: se suma solo a esta deuda y sale del inventario.</small>
     </div>
     <div class="modal-actions">
       <button class="btn-primary" onclick="guardarMovDeuda()">💾 Guardar</button>
       <button class="btn-outline" onclick="cerrarModal('modalMovDeuda')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: ANOTAR LO QUE SE LLEVÓ (deuda de material) -->
+<div id="modalLlevo" class="modal-overlay" style="display:none">
+  <div class="modal-box" style="max-width:640px">
+    <h3 id="llevoTitulo">📦 Lo que se llevó</h3>
+    <input type="hidden" id="llevoDeudaId">
+    <p class="stock-info">Agrega cada producto que se llevó, con la cantidad y el precio al que se lo dejaste. Se registra como venta fiada: el material sale del inventario y la deuda queda bien hecha.</p>
+    <div id="llevoItems"></div>
+    <button class="btn-outline btn-sm" style="align-self:flex-start" onclick="agregarFilaLlevo()">➕ Agregar producto</button>
+    <div class="estado-tabla" style="margin:0">
+      <div class="estado-fila total"><div class="estado-lbl">Total de lo que se llevó</div><div class="estado-val" id="llevoTotal">$0</div></div>
+      <div class="estado-fila"><div class="estado-lbl">Debe ahora</div><div class="estado-val" id="llevoDebe">$0</div></div>
+    </div>
+    <div id="llevoAviso"></div>
+    <div class="modal-actions">
+      <button class="btn-verde" onclick="guardarLlevo()">💾 Guardar</button>
+      <button class="btn-outline" onclick="cerrarModal('modalLlevo')">Cancelar</button>
     </div>
   </div>
 </div>
