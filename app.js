@@ -560,7 +560,8 @@ function renderCuadre() {
           ${c.partido - b.partido ? filaEstado("➖ Ganancias partidas", -(c.partido - b.partido)) : ""}`
         : filaEstado("± Movimientos registrados", c.desdeConteo, { detalle: "Ventas, abonos, compras y gastos registrados después de este conteo." })}
         ${filaEstado("= Debería haber en caja ahora", c.caja, { cls: "total" })}
-      </div>`;
+      </div>
+      <button class="btn-outline btn-sm" style="margin-bottom:10px" onclick="eliminarCuadre('${c.ult.id}')">↩️ Borrar este último conteo (si fue un error)</button>`;
     }
   }
   const cont = document.getElementById("listaCuadres"); if(!cont) return;
@@ -1621,17 +1622,29 @@ function renderCajaDia() {
   const difTxt = q => q.diferencia ? ` <span style="color:${q.diferencia > 0 ? "var(--verde)" : "var(--rojo)"}">(el sistema esperaba ${fmt(q.cajaSistema)}: ${q.diferencia > 0 ? "sobraron" : "faltaron"} ${fmt(Math.abs(q.diferencia))})</span>` : " ✅ cuadró exacto";
   let html = "";
   if (!apertura) html += `<div class="paso-dia"><span class="paso-n">1</span><div><strong>🌅 Abre el día:</strong> cuenta la plata que hay en la caja al llegar, escríbela abajo y toca <strong>Abrir el día</strong>.<br><small class="estado-det">El sistema calcula que debería haber ${fmt(ultimaCajaSistema)}.</small></div></div>`;
-  else html += `<div class="paso-dia hecho"><span class="paso-n">✓</span><div><strong>🌅 Abriste</strong> a las ${horaDe(apertura.creadoEn)} con <strong>${fmt(apertura.cajaReal)}</strong>${difTxt(apertura)}</div></div>`;
+  else html += `<div class="paso-dia hecho"><span class="paso-n">✓</span><div><strong>🌅 Abriste</strong> a las ${horaDe(apertura.creadoEn)} con <strong>${fmt(apertura.cajaReal)}</strong>${difTxt(apertura)}
+    <br><button class="btn-mini" onclick="deshacerConteoDia('${apertura.id}','apertura')">↩️ Deshacer apertura</button></div></div>`;
   html += `<div class="paso-dia ${apertura ? "hecho" : ""}"><span class="paso-n">${apertura ? "✓" : "2"}</span><div><strong>💰 Durante el día</strong> registra cada venta, abono, gasto y compra. Así la caja se va calculando sola.
     ${apertura ? `<br><small class="estado-det">Ahora debería haber en caja: <strong>${fmt(ultimaCajaSistema)}</strong></small>` : ""}</div></div>`;
   if (!cierre) html += `<div class="paso-dia"><span class="paso-n">3</span><div><strong>🌙 Cierra el día:</strong> al terminar, cuenta la plata, escríbela abajo y toca <strong>Cerrar el día</strong>. Te dice si sobró o faltó.</div></div>`;
   else html += `<div class="paso-dia hecho"><span class="paso-n">✓</span><div><strong>🌙 Cerraste</strong> a las ${horaDe(cierre.creadoEn)} con <strong>${fmt(cierre.cajaReal)}</strong>${difTxt(cierre)}
-    ${apertura ? `<br><small class="estado-det">Entraron ${fmt(cierre.cajaReal - apertura.cajaReal)} a la caja en el día. Ojo: eso no es la ganancia, porque incluye lo que te costó la mercancía; la ganancia está arriba.</small>` : ""}</div></div>`;
+    ${apertura ? `<br><small class="estado-det">Entraron ${fmt(cierre.cajaReal - apertura.cajaReal)} a la caja en el día. Ojo: eso no es la ganancia, porque incluye lo que te costó la mercancía; la ganancia está arriba.</small>` : ""}
+    <br><button class="btn-mini" onclick="deshacerConteoDia('${cierre.id}','cierre')">↩️ Deshacer cierre</button></div></div>`;
   el.innerHTML = html;
   const btnA = document.getElementById("btnAbrirDia"), btnC = document.getElementById("btnCerrarDia");
   if (btnA) btnA.classList.toggle("btn-apagado", !!apertura);
   if (btnC) btnC.classList.toggle("btn-apagado", !apertura || !!cierre);
 }
+
+// Para corregir una apertura o un cierre hecho por error: la caja vuelve a calcularse desde el conteo anterior
+window.deshacerConteoDia = async function(id, tipo) {
+  if (!esAdmin) { alert("⛔ Solo el administrador puede deshacer la apertura o el cierre."); return; }
+  const otro = tipo === "apertura" && cuadresGlobal.find(q => q.tipo === "cierre" && q.fecha === hoy());
+  if (otro) { alert("⚠️ Primero deshaz el cierre del día, y después la apertura."); return; }
+  if (!confirm(`↩️ ¿Deshacer ${tipo === "apertura" ? "la apertura" : "el cierre"} de hoy?\nSe borra ese conteo y la caja vuelve a calcularse desde el conteo anterior. No se borra ninguna venta ni gasto.`)) return;
+  try { await deleteDoc(doc(db, "CuadresCaja", id)); }
+  catch(e) { alert("❌ " + e.message); }
+};
 
 window.registrarCajaDia = async function(tipo) {
   if (!esAdmin) { alert("⛔ Solo el administrador puede abrir o cerrar la caja."); return; }
