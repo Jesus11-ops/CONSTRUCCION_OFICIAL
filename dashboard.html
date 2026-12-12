@@ -28,7 +28,9 @@
 <!-- NAVEGACIÓN PRINCIPAL -->
 <nav class="main-nav">
   <div class="container nav-inner">
-    <button class="nav-btn active" data-section="resumen"    onclick="mostrarSeccion('resumen')">📊 Resumen</button>
+    <button class="nav-btn active" data-section="midia"      onclick="mostrarSeccion('midia')">📅 Mi Día</button>
+    <button class="nav-btn"        data-section="resumen"    onclick="mostrarSeccion('resumen')">📊 Resumen</button>
+    <button class="nav-btn"        data-section="analisis"   onclick="mostrarSeccion('analisis')">🏆 Análisis</button>
     <button class="nav-btn"        data-section="inventario" onclick="mostrarSeccion('inventario')">📦 Inventario</button>
     <button class="nav-btn"        data-section="ventas"     onclick="mostrarSeccion('ventas')">💰 Ventas</button>
     <button class="nav-btn"        data-section="compras"    onclick="mostrarSeccion('compras')">🛒 Compras</button>
@@ -40,19 +42,114 @@
 
 <main class="container main-content">
 
+  <!-- ========== SECCIÓN: MI DÍA ========== -->
+  <section id="sec-midia" class="seccion">
+
+    <!-- Reporte del día -->
+    <div class="card dia-hero">
+      <div class="dia-top">
+        <div>
+          <h2 id="diaTitulo" class="dia-titulo">📅 Hoy</h2>
+          <p class="capital-nota" style="margin:2px 0 0">Tu reporte del día. Se actualiza solo cada vez que registras una venta, un gasto o un abono.</p>
+        </div>
+        <div id="diaSemaforo"></div>
+      </div>
+      <div id="diaProgreso" class="meta-box"></div>
+      <div id="diaKpis" class="ana-grid" style="margin-top:14px"></div>
+      <small class="ayuda" style="margin-top:6px">Cada tarjeta compara hoy contra tu promedio de los últimos 30 días. 🟩 mejor · 🟥 peor · ⬜ parecido.</small>
+      <div id="diaMensajes" style="margin-top:12px"></div>
+    </div>
+
+    <!-- Qué hacer hoy -->
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">💡 Qué hacer hoy para vender y ganar más</h3>
+      <p class="capital-nota">Consejos que salen de tus propios números. Empieza por los rojos.</p>
+      <div id="diaConsejos"></div>
+    </div>
+
+    <div class="dos-columnas" style="margin-top:16px">
+      <!-- Caja del día -->
+      <div class="card">
+        <h3 class="card-titulo">🌅🌙 Caja del día</h3>
+        <p class="capital-nota">Tres pasos: abre en la mañana, registra todo en el día y cierra en la noche. Al cerrar te dice si sobró o faltó plata.</p>
+        <div id="cajaDiaEstado"></div>
+        <div class="form-group" style="margin-top:12px">
+          <label>💵 Plata que contaste en la caja</label>
+          <input type="text" id="diaConteo" placeholder="Ej: 200.000" inputmode="numeric">
+          <small class="ayuda">Escribe el total de billetes y monedas que hay ahora en la caja.</small>
+        </div>
+        <div class="form-actions" style="margin-top:10px">
+          <button class="btn-naranja" id="btnAbrirDia" onclick="registrarCajaDia('apertura')">🌅 Abrir el día</button>
+          <button class="btn-primary" id="btnCerrarDia" onclick="registrarCajaDia('cierre')">🌙 Cerrar el día</button>
+        </div>
+      </div>
+
+      <!-- Meta -->
+      <div class="card">
+        <h3 class="card-titulo">🎯 Mi meta diaria</h3>
+        <p class="capital-nota">Cuánto quieres que te deje cada día lo que vendes. Con la meta, cada día sabes si vas bien o mal.</p>
+        <div id="metaInfo"></div>
+        <div class="grid-form" style="margin-top:12px">
+          <div class="form-group">
+            <label>🎯 Ganancia que quiero al día</label>
+            <input type="text" id="metaGanancia" inputmode="numeric">
+            <small class="ayuda">Lo que te queda de lo vendido (precio − costo), antes de gastos.</small>
+          </div>
+          <div class="form-group">
+            <label>📊 Margen que quiero (%)</label>
+            <input type="number" id="metaMargen" min="1" max="90" step="1">
+            <small class="ayuda">De cada $100 vendidos, cuánto quieres que te quede. En ferreterías: 25–35%.</small>
+          </div>
+          <div class="form-group full-col">
+            <label>🤝 Máximo que le fío a un cliente</label>
+            <input type="text" id="metaLimiteFiado" inputmode="numeric">
+            <small class="ayuda">Si un cliente va a pasar de este valor en deudas, la página te avisa antes de fiarle. Déjalo vacío si no quieres límite.</small>
+          </div>
+        </div>
+        <div class="form-actions" style="margin-top:10px">
+          <button class="btn-verde" onclick="guardarMeta()">💾 Guardar meta</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Últimos días -->
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">📊 Cómo te ha ido día a día</h3>
+      <p class="capital-nota">Ganancia de cada día que vendiste en las últimas 2 semanas. 🟢 cumplió la meta · 🟡 cubrió los gastos pero no la meta · 🔴 no alcanzó para los gastos.</p>
+      <div id="diaGrafica"></div>
+      <h4 class="sub-titulo">📜 Día por día</h4>
+      <div id="diaHistorial"></div>
+    </div>
+
+    <!-- Apuntes -->
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">✍️ Apuntes de hoy</h3>
+      <p class="capital-nota">Lo que necesites recordar: quién cogió plata, qué llega mañana, qué te pidieron… Solo para ti, no entra en las cuentas.</p>
+      <textarea id="apunteRapido" rows="2" placeholder="Ej: Juan cogió $50.000 para el flete. Mañana llega el cemento."></textarea>
+      <div class="form-actions" style="margin-top:8px;padding-top:8px">
+        <button class="btn-primary btn-sm" onclick="guardarApunte()">💾 Guardar apunte</button>
+        <small class="ayuda" style="align-self:center">Todos los apuntes quedan guardados en “📒 Deudas y Notas”.</small>
+      </div>
+      <div id="apuntesHoy" style="margin-top:8px"></div>
+    </div>
+
+  </section>
+
   <!-- ========== SECCIÓN: RESUMEN ========== -->
-  <section id="sec-resumen" class="seccion">
+  <section id="sec-resumen" class="seccion" style="display:none">
 
     <!-- Guía rápida -->
     <details class="guia" style="margin-bottom:16px">
       <summary>📘 ¿Cómo se usa esta página? (toca aquí para ver la guía)</summary>
       <ol>
-        <li><strong>Una sola vez:</strong> pon los socios y lo que aportó cada uno en <strong>🏦 Capital del Negocio</strong> (más abajo).</li>
+        <li><strong>Una sola vez:</strong> pon los socios y lo que aportó cada uno en <strong>🏦 Capital del Negocio</strong> (más abajo), y tu meta de ganancia diaria en <strong>📅 Mi Día</strong>.</li>
+        <li><strong>Cada mañana:</strong> en <strong>📅 Mi Día</strong> cuenta la caja y toca <strong>🌅 Abrir el día</strong>. Ahí ves al momento si el día va bien y qué hacer para vender más.</li>
         <li><strong>Cuando llega mercancía:</strong> regístrala en <strong>🛒 Compras</strong>. Así entra al inventario con su costo.</li>
         <li><strong>Cada venta:</strong> regístrala en <strong>💰 Ventas</strong>. Si no pagó, marca <strong>🧾 Fiado</strong> y la deuda se anota sola.</li>
         <li><strong>Cuando alguien abona o paga:</strong> ve a <strong>📒 Deudas y Notas</strong> y toca <strong>➖ Abonó</strong> o <strong>✅ Pagó todo</strong>.</li>
         <li><strong>Gastos del local</strong> (flete, arriendo, luz…): en <strong>💸 Gastos</strong>.</li>
-        <li><strong>Para saber cómo vas:</strong> mira <strong>🧭 ¿Cómo voy?</strong> aquí abajo. Para repartir ganancias usa <strong>✂️ Partir ganancias</strong>.</li>
+        <li><strong>Cada noche:</strong> cuenta la caja y toca <strong>🌙 Cerrar el día</strong> en <strong>📅 Mi Día</strong>.</li>
+        <li><strong>Para saber cómo vas:</strong> mira <strong>🧭 ¿Cómo voy?</strong> aquí abajo y la pestaña <strong>🏆 Análisis</strong>. Para repartir ganancias usa <strong>✂️ Partir ganancias</strong>.</li>
       </ol>
       <p style="margin-top:8px">💡 Si algo no se registra, los números no van a ser reales. Mientras más al día esté todo, más exacta es la cuenta.</p>
     </details>
@@ -99,7 +196,7 @@
         <div class="res-icon">📈</div>
         <div class="res-label">Ganancia Neta</div>
         <div class="res-valor" id="resGanancia">$0</div>
-        <div class="res-sub">Ventas − Compras − Gastos</div>
+        <div class="res-sub">Lo que dejó lo vendido − gastos</div>
       </div>
     </div>
     <small class="ayuda" style="margin:-8px 0 16px">☝️ Estas 4 tarjetas son <strong>solo de las fechas del filtro</strong>. Para ver cómo va el negocio en total, mira <strong>🧭 ¿Cómo voy?</strong>.</small>
@@ -146,7 +243,8 @@
     <!-- Cuadre de caja (solo admin) -->
     <div class="card" id="cardCuadre" style="margin-top:16px;display:none">
       <h3 class="card-titulo">💰 Cuadre de caja</h3>
-      <p class="capital-nota">Cuenta la plata que hay de verdad en la caja y escríbela aquí. El sistema ajusta su número de caja a lo que contaste y guarda la diferencia.</p>
+      <p class="capital-nota">Cuenta la plata que hay de verdad en la caja y escríbela aquí. <strong>Siempre manda el último conteo:</strong> la caja arranca en lo que contaste y desde ahí suma lo que entra y resta lo que sale. Los conteos anteriores ya no influyen.</p>
+      <div id="cuadreActual"></div>
       <div class="guia antes">
         <strong>⚠️ Antes de cuadrar:</strong> registra todas las ventas, compras, gastos y abonos que falten. Lo que quede de diferencia después de eso es plata que entró o salió sin registrarse.
       </div>
@@ -154,7 +252,7 @@
         <div class="form-group">
           <label>💵 ¿Cuánta plata hay en caja de verdad?</label>
           <input type="text" id="cuadreMonto" placeholder="Ej: 1.026.400" inputmode="numeric">
-          <small class="ayuda">Cuenta billetes y monedas y escribe el total.</small>
+          <small class="ayuda">Cuenta billetes y monedas y escribe <strong>el total que hay ahora</strong>, no la diferencia.</small>
         </div>
         <div class="form-group">
           <label>📅 Fecha</label>
@@ -171,8 +269,9 @@
         <button class="btn-primary" onclick="guardarCuadre()">💾 Cuadrar caja</button>
         <small class="ayuda" style="align-self:center">Desde ahora la caja del sistema arranca en lo que contaste.</small>
       </div>
-      <h4 class="sub-titulo">📜 Cuadres hechos</h4>
-      <div id="listaCuadres"><p class="empty-txt">Aún no has cuadrado la caja.</p></div>
+      <h4 class="sub-titulo">📜 Conteos anteriores</h4>
+      <small class="ayuda" style="margin:-6px 0 8px">Solo para que veas el historial; ya no cambian la caja.</small>
+      <div id="listaCuadres"><p class="empty-txt">No hay conteos anteriores.</p></div>
     </div>
 
     <!-- Partir ganancias (solo admin) -->
@@ -244,8 +343,130 @@
     <!-- Top productos vendidos -->
     <div class="card" style="margin-top:16px">
       <h3 class="card-titulo">🏆 Productos más vendidos (período seleccionado)</h3>
-      <p class="capital-nota">Los 6 productos que más plata dejaron en las fechas del filtro, con lo que se ganó en cada uno.</p>
+      <p class="capital-nota">Los 6 productos que más plata dejaron en las fechas del filtro, con lo que se ganó en cada uno.
+        <button class="btn-outline btn-sm" style="margin-left:6px" onclick="mostrarSeccion('analisis')">🏆 Ver análisis completo →</button></p>
       <div id="topProductos"><p class="empty-txt">Sin datos en el período.</p></div>
+    </div>
+
+  </section>
+
+  <!-- ========== SECCIÓN: ANÁLISIS ========== -->
+  <section id="sec-analisis" class="seccion" style="display:none">
+
+    <div class="card filtro-fechas">
+      <div class="filtro-inner">
+        <div class="filtro-grupo">
+          <label>📅 ¿Qué quieres comparar?</label>
+          <select id="anaPeriodo" onchange="renderAnalisis()">
+            <option value="mes">Este mes vs. los mismos días del mes pasado</option>
+            <option value="semana">Últimos 7 días vs. los 7 anteriores</option>
+            <option value="trimestre">Últimos 3 meses vs. los 3 anteriores</option>
+          </select>
+        </div>
+      </div>
+      <small class="ayuda">Todo en esta pestaña se calcula solo con lo que registras. Escoge con qué comparar y te dice si vas mejorando o desmejorando, qué se vende más, qué deja más ganancia y qué tienes que reponer.</small>
+    </div>
+
+    <div class="card">
+      <h3 class="card-titulo">🩺 Diagnóstico: ¿voy mejorando o desmejorando?</h3>
+      <p class="capital-nota">El resumen en palabras de todo lo de abajo.</p>
+      <div id="anaDiagnostico"></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">⚖️ Antes vs. ahora</h3>
+      <p class="capital-nota" id="anaEtiqueta"></p>
+      <div id="anaComparacion" class="ana-grid"></div>
+      <small class="ayuda" style="margin-top:8px">🟩 Verde = mejoró · 🟥 Rojo = empeoró · ⬜ Gris = casi igual (cambió menos del 3%).</small>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">📅 Últimos 6 meses</h3>
+      <p class="capital-nota">Cómo han ido las ventas y la ganancia mes a mes. El mes en curso todavía no está completo.</p>
+      <div id="anaMeses"></div>
+    </div>
+
+    <div class="dos-columnas" style="margin-top:16px">
+      <div class="card">
+        <h3 class="card-titulo">🏆 Lo que más se vende</h3>
+        <p class="capital-nota">Los 10 productos que más plata movieron en el período escogido arriba.</p>
+        <div id="anaTopVentas"></div>
+      </div>
+      <div class="card">
+        <h3 class="card-titulo">💎 Lo que más ganancia deja</h3>
+        <p class="capital-nota">Los 10 que más ganancia dejaron (precio − costo). El margen dice cuánto ganas de cada $100 vendidos.</p>
+        <div id="anaTopGanancia"></div>
+      </div>
+    </div>
+
+    <div class="dos-columnas" style="margin-top:16px">
+      <div class="card">
+        <h3 class="card-titulo">🔄 Reponer pronto</h3>
+        <p class="capital-nota">Según lo que vendes al día (últimos 30 días), lo que se va a acabar en 10 días o menos.</p>
+        <div id="anaReponer"></div>
+      </div>
+      <div class="card">
+        <h3 class="card-titulo">😴 Plata quieta</h3>
+        <p class="capital-nota">Mercancía en bodega que no se ha vendido en 45 días, con la plata que tienes metida ahí.</p>
+        <div id="anaQuieta"></div>
+      </div>
+    </div>
+
+    <div class="dos-columnas" style="margin-top:16px">
+      <div class="card">
+        <h3 class="card-titulo">⚖️ Punto de equilibrio y proyección</h3>
+        <p class="capital-nota">Cuánto tienes que vender para no perder, y cuánto vas a vender este mes si sigues así.</p>
+        <div id="anaEquilibrio"></div>
+      </div>
+      <div class="card">
+        <h3 class="card-titulo">📦 Salud del inventario</h3>
+        <p class="capital-nota">Si la plata que tienes en mercancía está trabajando o está quieta.</p>
+        <div id="anaInventario"></div>
+      </div>
+    </div>
+
+    <div class="dos-columnas" style="margin-top:16px">
+      <div class="card">
+        <h3 class="card-titulo">🎯 La regla 80/20</h3>
+        <p class="capital-nota">Los pocos productos que hacen la mayoría de tus ventas, en el período escogido arriba.</p>
+        <div id="anaPareto"></div>
+      </div>
+      <div class="card">
+        <h3 class="card-titulo">👥 Mejores clientes</h3>
+        <p class="capital-nota">Quiénes te compran más en el período escogido. Cuídalos: son los que sostienen el negocio.</p>
+        <div id="anaClientes"></div>
+      </div>
+    </div>
+
+    <div class="dos-columnas" style="margin-top:16px">
+      <div class="card">
+        <h3 class="card-titulo">🎯 ¿Cumpliste la meta diaria?</h3>
+        <p class="capital-nota">Cuántos días del período dejaron la ganancia que te propusiste.</p>
+        <div id="anaMetas"></div>
+      </div>
+      <div class="card">
+        <h3 class="card-titulo">🚨 Vendido por debajo del costo</h3>
+        <p class="capital-nota">Ventas en las que el precio fue menor a lo que te costó el producto: ahí perdiste plata.</p>
+        <div id="anaBajoCosto"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">📝 Cotizaciones: ¿cuántas se vuelven venta?</h3>
+      <p class="capital-nota">De los clientes que pidieron precio en el período escogido, cuántos compraron. Si muchas se pierden, revisa tus precios o haz más seguimiento.</p>
+      <div id="anaCotizaciones"></div>
+    </div>
+
+    <div class="dos-columnas" style="margin-top:16px">
+      <div class="card">
+        <h3 class="card-titulo">📆 Qué días se vende más</h3>
+        <div id="anaDias"></div>
+      </div>
+      <div class="card">
+        <h3 class="card-titulo">💸 Gastos por categoría</h3>
+        <p class="capital-nota">En qué se va la plata de gastos, y si subió o bajó frente al período anterior.</p>
+        <div id="anaGastos"></div>
+      </div>
     </div>
 
   </section>
@@ -309,6 +530,11 @@
           <label>📝 Descripción (opcional)</label>
           <input type="text" id="prodDescripcion" placeholder="Detalles del producto">
         </div>
+        <div class="form-group">
+          <label>🏷️ Precio de venta (opcional)</label>
+          <input type="text" id="prodPrecioVenta" placeholder="Ej: 32.000" inputmode="numeric">
+          <small class="ayuda">A cuánto lo vendes normalmente. Se llena solo en cada venta, y la página te avisa si deja poca ganancia.</small>
+        </div>
       </div>
       <div class="form-actions">
         <button class="btn-primary" onclick="guardarProducto()">💾 Guardar Producto</button>
@@ -356,10 +582,12 @@
   <!-- ========== SECCIÓN: VENTAS ========== -->
   <section id="sec-ventas" class="seccion" style="display:none">
 
-    <!-- Formulario venta -->
-    <div class="card form-card">
-      <h2 class="form-titulo">💰 Registrar Venta</h2>
-      <small class="ayuda" style="margin:-10px 0 14px">Cada producto que vendas se registra aquí: sale del inventario y se calcula la ganancia. ⚠️ <strong>Antes:</strong> el producto debe estar en Inventario. Si acaba de llegar mercancía, regístrala primero en <strong>🛒 Compras</strong>. Si es una factura de varios productos, registra uno por uno con el mismo cliente.</small>
+    <!-- Formulario venta / cotización (varios productos) -->
+    <div class="card form-card" id="formVenta">
+      <h2 class="form-titulo">💰 Nueva venta o cotización</h2>
+      <small class="ayuda" style="margin:-10px 0 14px">Agrega <strong>todos los productos</strong> que se lleva el cliente, como en una factura. Si todavía no compra, guárdala como <strong>cotización</strong> y después la conviertes en venta con un toque. ⚠️ <strong>Antes:</strong> el producto debe estar en Inventario; si acaba de llegar mercancía, regístrala primero en <strong>🛒 Compras</strong>.</small>
+      <input type="hidden" id="ventaCotizacionId">
+      <div id="ventaDeCotizacion"></div>
       <div class="grid-form">
         <div class="form-group">
           <label>📅 Fecha</label>
@@ -367,48 +595,53 @@
         </div>
         <div class="form-group">
           <label>👤 Cliente (obligatorio si es fiado)</label>
-          <input type="text" id="ventaCliente" placeholder="Nombre del cliente">
-          <small class="ayuda">Si es fiado, escribe el nombre <strong>siempre igual</strong> para que todo se sume a la misma deuda.</small>
+          <input type="text" id="ventaCliente" placeholder="Nombre del cliente" list="listaClientes" autocomplete="off">
+          <datalist id="listaClientes"></datalist>
+          <small class="ayuda">Empieza a escribir y te muestra los clientes que ya tienes. Escríbelo <strong>siempre igual</strong>.</small>
         </div>
-        <div class="form-group full-col">
+        <div class="form-group">
+          <label>📱 Celular (opcional)</label>
+          <input type="text" id="ventaTelefono" placeholder="Ej: 3001234567" inputmode="tel">
+          <small class="ayuda">Para mandarle la factura o la cotización por WhatsApp, y para cobrarle si queda debiendo.</small>
+        </div>
+        <div class="form-group">
           <label>💳 Forma de pago</label>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
-            <label class="fuente-opt"><input type="radio" name="ventaPago" value="contado" checked> 💵 De contado (pagó ya)</label>
-            <label class="fuente-opt"><input type="radio" name="ventaPago" value="fiado"> 🧾 Fiado (queda debiendo)</label>
+            <label class="fuente-opt"><input type="radio" name="ventaPago" value="contado" checked> 💵 De contado</label>
+            <label class="fuente-opt"><input type="radio" name="ventaPago" value="fiado"> 🧾 Fiado</label>
           </div>
-          <small class="stock-info">Si es fiado, se anota sola la deuda del cliente en “Deudas y Notas” y no se cuenta como plata en caja hasta que pague.</small>
+          <small class="ayuda">Si es fiado, la deuda se anota sola y esa plata no cuenta en caja hasta que pague.</small>
         </div>
-        <div class="form-group">
-          <label>📦 Producto</label>
-          <select id="ventaProducto" onchange="cargarDatosProductoVenta()">
-            <option value="">— Seleccione producto —</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>🔢 Cantidad vendida</label>
-          <input type="number" id="ventaCantidad" placeholder="0" min="0.01" step="0.01" oninput="calcularTotalVenta()">
-          <small id="ventaStockInfo" class="stock-info"></small>
-          <small class="ayuda">Cuántas unidades se llevó. Se descuentan solas del inventario.</small>
-        </div>
-        <div class="form-group">
-          <label>💵 Precio de venta (por unidad)</label>
-          <input type="text" id="ventaPrecio" placeholder="Precio flexible" inputmode="numeric" oninput="calcularTotalVenta()">
-          <input type="hidden" id="ventaPrecioValue">
-          <small class="ayuda">El precio de <strong>cada unidad</strong>. Puedes cambiarlo en cada venta.</small>
-        </div>
-        <div class="form-group">
-          <label>💰 Total de la venta</label>
-          <div class="total-preview" id="ventaTotal">$0</div>
-          <small class="ayuda">Se calcula solo: cantidad × precio.</small>
-        </div>
-        <div class="form-group full-col">
-          <label>📝 Observación (opcional)</label>
-          <input type="text" id="ventaObservacion" placeholder="Detalles adicionales">
-        </div>
+        <div class="full-col" id="infoCliente"></div>
+      </div>
+
+      <h4 class="sub-titulo">🛒 Productos</h4>
+      <div class="carrito-cab"><span>Producto</span><span>Cantidad</span><span>Precio c/u</span><span>Subtotal</span><span></span></div>
+      <div id="carrito"></div>
+      <button class="btn-outline btn-sm" onclick="agregarFilaCarrito()">➕ Agregar otro producto</button>
+      <small class="ayuda">El precio se llena solo con tu precio de venta (o el último al que lo vendiste). Debajo de cada producto ves cuánto ganas: 🟢 bien · 🟡 poco · 🔴 pierdes.</small>
+
+      <div class="estado-tabla" id="carritoTotales" style="margin-top:12px"></div>
+      <div id="carritoAvisos"></div>
+
+      <div class="form-group" style="margin-top:12px">
+        <label>📝 Observación (opcional)</label>
+        <input type="text" id="ventaObservacion" placeholder="Ej: entregar en la obra de la calle 10">
       </div>
       <div class="form-actions">
-        <button class="btn-verde" onclick="guardarVenta()">💾 Registrar Venta</button>
+        <button class="btn-verde" onclick="guardarVenta()">💾 Registrar venta</button>
+        <button class="btn-naranja" onclick="guardarCotizacion()">📝 Guardar como cotización</button>
+        <button class="btn-outline" onclick="whatsappCarrito()">📲 Enviar por WhatsApp</button>
+        <button class="btn-outline" onclick="limpiarFormVenta()">🧹 Empezar de nuevo</button>
       </div>
+      <small class="ayuda"><strong>Registrar venta:</strong> descuenta del inventario y cuenta la plata · <strong>Cotización:</strong> solo guarda los precios, no descuenta nada · <strong>WhatsApp:</strong> le manda al cliente el detalle con el total.</small>
+    </div>
+
+    <!-- Cotizaciones pendientes -->
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">📝 Cotizaciones pendientes</h3>
+      <p class="capital-nota">Clientes que pidieron precio y todavía no compran. Haz seguimiento: una llamada a tiempo convierte la cotización en venta.</p>
+      <div id="listaCotizaciones"><p class="empty-txt">No hay cotizaciones pendientes.</p></div>
     </div>
 
     <!-- Lista ventas -->
@@ -529,6 +762,25 @@
       <div class="form-actions">
         <button class="btn-primary" onclick="guardarCompra()">💾 Registrar Compra</button>
       </div>
+    </div>
+
+    <!-- Pedido sugerido -->
+    <div class="card" style="margin-top:16px">
+      <h3 class="card-titulo">🛒 Qué comprar: pedido sugerido</h3>
+      <p class="capital-nota">Calculado con lo que vendes cada día (últimos 30 días) y lo que te queda. Así no te quedas sin lo que más se vende ni compras de más.</p>
+      <div class="filtro-grupo" style="max-width:320px">
+        <label>📅 Quiero tener surtido para</label>
+        <select id="pedidoDias" onchange="renderPedido()">
+          <option value="7">1 semana</option>
+          <option value="15" selected>15 días</option>
+          <option value="30">1 mes</option>
+        </select>
+      </div>
+      <div id="pedidoSugerido" style="margin-top:12px"></div>
+      <div class="form-actions">
+        <button class="btn-verde" onclick="whatsappPedido()">📲 Enviar pedido por WhatsApp</button>
+      </div>
+      <small class="ayuda">Al tocar el botón se abre WhatsApp con la lista lista para mandársela a tu proveedor. Revisa las cantidades antes de enviar.</small>
     </div>
 
     <div class="lista-header">
@@ -675,30 +927,21 @@
       </div>
       <span class="deuda-total" id="deudaTotal">Total: $0</span>
     </div>
+    <div id="deudaEdades" class="edades"></div>
+    <div>
+    </div>
     <div id="listaDeudores" class="registros-lista">
       <p class="empty-txt">Cargando...</p>
     </div>
 
     <!-- Block de notas -->
     <div class="card form-card" style="margin-top:28px">
-      <h2 class="form-titulo">📓 Block de notas del día</h2>
-      <p class="stock-info" style="margin:-8px 0 14px">Estas notas son solo para ti: no se suman ni se restan en ninguna cuenta.</p>
+      <h2 class="form-titulo">📓 Block de notas</h2>
+      <p class="stock-info" style="margin:-8px 0 14px">Apuntes solo para ti: no se suman ni se restan en ninguna cuenta. Para anotar con cuánta plata abres y cierras el día, usa <strong>🌅🌙 Caja del día</strong> en <strong>📅 Mi Día</strong>.</p>
       <div class="grid-form">
         <div class="form-group">
           <label>📅 Fecha</label>
           <input type="date" id="notaFecha">
-        </div>
-        <div class="form-group">
-          <label>🌅 Dinero con que amanece</label>
-          <input type="text" id="notaApertura" placeholder="Ej: 200.000" inputmode="numeric">
-        </div>
-        <div class="form-group">
-          <label>🌙 Dinero con que termina el día</label>
-          <input type="text" id="notaCierre" placeholder="Ej: 850.000" inputmode="numeric">
-        </div>
-        <div class="form-group">
-          <label>📊 Diferencia del día</label>
-          <div class="total-preview" id="notaDiferencia">$0</div>
         </div>
         <div class="form-group full-col">
           <label>✍️ Apuntes</label>
@@ -778,6 +1021,11 @@
       <label>Stock mínimo (alerta)</label>
       <input type="number" id="editProdStockMin" min="0">
       <small class="ayuda">Con esta cantidad o menos, el producto sale como “⚠️ Bajo”.</small>
+    </div>
+    <div class="form-group">
+      <label>🏷️ Precio de venta</label>
+      <input type="text" id="editProdPrecioVenta" inputmode="numeric" placeholder="Ej: 32.000">
+      <small class="ayuda" id="editProdPrecioAyuda">A cuánto lo vendes normalmente. Se llena solo en cada venta.</small>
     </div>
     <div class="form-group">
       <label>Ajuste manual de stock</label>
